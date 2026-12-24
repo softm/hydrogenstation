@@ -1,3 +1,4 @@
+import {mountFilterSummary} from '../vendor/hannun-map-0.4.31/filter-popup.mjs';
 import { createMap, escapeHtml as e, parseSharedView } from './map.js';
 import { setupMobileMapFocus } from './mobile-map-focus.js';
 import { loadDataset } from './data.js';
@@ -44,7 +45,18 @@ function card(s){
   return `<article class="station-card${state.selected===s.id?' selected':''}${rank?' top-price-card':''}" data-id="${e(s.id)}"><button class="select-station" type="button" data-select="${e(s.id)}" aria-label="${e(s.name)} 상세정보" aria-pressed="${state.selected===s.id}"><div class="card-status">${rank?`<span class="top-price-rank">최저가 ${rank}위</span>`:''}<span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><span>${e(s.vehicleLabel)}</span><span class="distance">${km!==null?`${km.toFixed(1)} km`:e(s.region)}</span></div><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="card-bottom"><div class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원/kg</small>':''}</div><div class="card-facts">${e(queue)} · ${e(s.pressureLabel)}<br>${e(todayHours(s))}</div></div></button><button class="favorite-btn" type="button" data-favorite="${e(s.id)}" aria-label="${e(s.name)} 관심 충전소" aria-pressed="${favorites.has(s.id)}">${favorites.has(s.id)?'★':'☆'}</button></article>`;
 }
 function summaries(){return new Map(state.stations.map(s=>{const summary=statusOf(s);return [s.id,{tone:summary.tone,label:summary.label,price:s.pricePerKg,topRank:state.priceRanks.get(String(s.id))||null}];}));}
+const summaryView=mountFilterSummary(document.querySelector('.search-controls'),{reset:()=>nation({reset:true})});
 function render({preserveScroll=true}={}){
+  const active=[];
+  for(const [key,id,label] of [['keyword','keyword'],['region','region'],['vehicle','vehicle'],['pressure','pressure'],['maxPrice','max-price'],['open','open-only','영업 확인'],['favorite','favorites-only','관심 충전소']]){
+    if(!filters[key])continue;
+    const control=$(id);
+    active.push({label:label||control.selectedOptions?.[0]?.textContent||(key==='maxPrice'?filters[key]+'원/kg 이하':filters[key]),remove:()=>{
+      if(label)control.checked=false;else control.value='';
+      search({move:key==='region'||key==='keyword'});
+    }});
+  }
+  summaryView.update(active);
   const top=$('list').scrollTop;
   state.rows=queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
   state.priceRanks=topPriceRanks(state.rows);
@@ -63,7 +75,7 @@ function render({preserveScroll=true}={}){
   }
   if(preserveScroll)$('list').scrollTop=top;
   state.map?.setStations(state.rows,{selectedId:state.selected,summaries:summaries()});
-  const delayed=state.manifest&&ageSeconds(state.manifest.generatedAt)>1800;
+  const delayed=state.manifest&&ageSeconds(state.manifest.generatedAt)>(state.manifest.freshnessThresholdSeconds||900);
   $('collected-at').textContent=state.manifest?`${delayed?'갱신 지연 · ':''}수집 ${formatTime(state.manifest.generatedAt)} KST`:'수집 정보 없음';
 }
 function viewUrl(station){
@@ -150,7 +162,7 @@ async function refresh({initial=false}={}){
       Object.assign(state,{stations:data.stations,manifest:data.manifest,collection:data.collection});
       render();
       if(state.selected){const selected=state.stations.find(s=>s.id===state.selected);if(selected)detail(selected);else closeDetail();}
-      if(initial&&data.collection?.outcome==='failure')toast('최근 수집이 실패해 마지막 정상 데이터를 표시합니다. 수집현황을 확인해 주세요.');
+      if(data.collection?.outcome==='failure')toast('최근 수집이 실패해 마지막 정상 데이터를 표시합니다. 수집현황을 확인해 주세요.');
     }catch(error){
       if(!state.stations.length){$('list').innerHTML=`<div class="empty"><h2>데이터를 불러오지 못했어요</h2><p>${e(error.message)}</p><button data-action="retry">다시 시도</button><p><a href="./data-status.html">수집현황 확인 ↗</a></p></div>`;$('list').setAttribute('aria-busy','false');}
       else toast('최신 파일을 확인하지 못해 이전 데이터를 유지합니다.');

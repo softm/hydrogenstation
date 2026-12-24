@@ -385,3 +385,5 @@
   body.h2-list-sheet .mobile-focus-dock{display:none!important}
   body.h2-list-sheet .map-search{display:none!important}
 }
+
+:is(.search-panel,.search-controls) .hn-active-filters:not([hidden]){max-height:82px;overflow:auto;overscroll-behavior:contain;background:white}
