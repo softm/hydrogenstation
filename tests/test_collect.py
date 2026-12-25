@@ -14,6 +14,14 @@ def raw(**kw):
     return {'chrstnMno':'001ABC','chrstnNm':'테스트 수소충전소','chrstnAddr':'충남 서산시 도로','geom':'POINT(126.5 36.8)','ntslPc':'9,900','vhcleKndNm':'승용/버스','chrgrTyNm':'800 bar','waitVhcleAlgeCnt':'0','eqpLastMdfcnDt':'202610210850','operLastMdfcnDt':'202610201500','usebhrHrWed':'08:00','useehrHrWed':'24:00',**kw}
 
 class CollectorTests(unittest.TestCase):
+    def test_partial_live_response_never_copies_static_status(self):
+        rows=c.merge_api([raw(operSttusNm='영업중'),raw(chrstnMno='B')],[{'chrstn_mno':'B','oper_sttus_nm':'영업중','wait_vhcle_alge':'0'}],NOW)
+        self.assertEqual(rows[0]['statusLabel'],'상태 미확인')
+        self.assertIsNone(rows[0]['waitingTotal'])
+        self.assertEqual(rows[1]['waitingTotal'],0)
+        with self.assertRaisesRegex(ValueError,'NO_MATCHING'):
+            c.merge_api([raw()],[],NOW)
+
     def test_whitelist_never_exports_manager_or_business_identifiers(self):
         s=c.normalize(raw(chrstnPicFlnm='PRIVATE_NAME',chrstnPicEml='PRIVATE_EMAIL',bizrno='PRIVATE_ID'),NOW)
         encoded=json.dumps(s)

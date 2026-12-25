@@ -149,12 +149,15 @@ def fetch_official_api(key):
 
 def merge_api(operations,currents,now):
     live={text(r.get('chrstn_mno')):r for r in currents}
-    if len(live)!=len(currents): raise ValueError('DUPLICATE_LIVE_ID')
+    if '' in live or len(live)!=len(currents): raise ValueError('DUPLICATE_LIVE_ID')
     result=[]
     for raw in operations:
         if text(raw.get('del_at')).upper()=='Y': continue
         station=normalize(raw,now,'official-api')
         current=live.get(station['id'])
+        # Static operation records cannot attest to the current queue or opening.
+        station.update(statusLabel='상태 미확인',operationCode='',operationLabel='',
+                       waitingTotal=None,waitingCars=None,waitingBuses=None)
         if current:
             station.update(statusLabel=text(current.get('oper_sttus_nm')) or '상태 미확인',
                 operationCode=text(current.get('oper_sttus_cd')),operationLabel=text(current.get('oper_sttus_nm')),
@@ -164,6 +167,8 @@ def merge_api(operations,currents,now):
                 upstreamCheckedAt=None,
                 congestionLabel=text(current.get('cnf_sttus_nm')))
         result.append(station)
+    if result and not any(s['id'] in live for s in result):
+        raise ValueError('NO_MATCHING_LIVE_STATIONS')
     return result
 
 def validate(rows):
@@ -180,7 +185,7 @@ def write_json(path,value):
 def publish(rows,output,now,source,previous=None):
     validate(rows)
     # Large drops need a deliberate full inventory investigation, not silent deletion.
-    if previous and previous.get('source',{}).get('type')==source and len(rows)<previous.get('totalStations',0)*0.75:
+    if previous and len(rows)<previous.get('totalStations',0)*0.75:
         raise ValueError('UNEXPECTED_INVENTORY_DROP')
     rows.sort(key=lambda r:r['id'])
     data=(json.dumps({'schemaVersion':1,'observedAt':now,'stations':rows},ensure_ascii=False,separators=(',',':'))+'\n').encode()
@@ -242,9 +247,14 @@ def main():
     try:
         key=os.environ.get('HYDROGEN_SERVICE_KEY','').strip()
         if key and not args.input:
-            operations,currents=fetch_official_api(key)
-            rows=merge_api(operations,currents,now);source='official-api'
-        else:
+            try:
+                operations,currents=fetch_official_api(key)
+                rows=merge_api(operations,currents,now)
+                validate(rows)
+            except (OSError, ValueError, TypeError, KeyError):
+                source='public-map'
+                print('Official API unavailable. Checking public map.',file=sys.stderr)
+        if source=='public-map':
             payload=json.loads(pathlib.Path(args.input).read_text()) if args.input else request_json(PUBLIC_URL,{})
             if not isinstance(payload.get('data'),list): raise ValueError('PUBLIC_RESPONSE_CONTRACT_CHANGED')
             rows=[normalize(r,now) for r in payload['data']];source='public-map'

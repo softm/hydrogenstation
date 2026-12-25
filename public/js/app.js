@@ -159,6 +159,9 @@ async function refresh({initial=false}={}){
   refreshTask=(async()=>{
     try{
       const data=await loadDataset(config.dataBaseUrl||'./data');
+      const stamp=Date.parse(data.manifest.generatedAt);
+      if(!Number.isFinite(stamp)||stamp>Date.now()+120000||stamp<Date.parse(state.manifest?.generatedAt))
+        throw new Error('수집 시각을 확인할 수 없어 이전 자료를 유지합니다.');
       Object.assign(state,{stations:data.stations,manifest:data.manifest,collection:data.collection});
       render();
       if(state.selected){const selected=state.stations.find(s=>s.id===state.selected);if(selected)detail(selected);else closeDetail();}
@@ -247,4 +250,12 @@ try{
   if(!shared&&!sharedView)await initializeLocation();
 }catch(error){toast('지도 연결을 확인하지 못했습니다. 충전소 목록과 검색은 계속 이용할 수 있습니다.');}
 setInterval(()=>{if(document.hidden)return;render();if(state.selected){const s=state.stations.find(row=>row.id===state.selected);if(s)detail(s);}},60000);
-setInterval(()=>{if(!document.hidden)refresh();},300000);
+let lastCheck=Date.now();
+function checkVisible(){
+  if(document.hidden||refreshTask||Date.now()-lastCheck<60000)return;
+  lastCheck=Date.now();
+  refresh();
+}
+document.addEventListener('visibilitychange',checkVisible);
+window.addEventListener('pageshow',checkVisible);
+setInterval(checkVisible,300000);

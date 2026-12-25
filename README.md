@@ -17,20 +17,20 @@
 | 관심 충전소 | 기기별 localStorage. 로그인·서버 저장은 범위에 포함하지 않음 |
 | 데이터 | 한국석유관리원 하잉 공개 지도 응답의 허용 필드만 수집. 검증 후 원자적으로 manifest 교체 |
 | 압축·신뢰성 | 내용 기반 파일명, JSON+gzip, SHA-256, 실제 압축해제·건수·지역 집계 대조 |
-| 운영 | 필수 `data-status.html`, 15분 예약 수집, 실패 시 마지막 정상본 보존, 배포 성공과 수집 성공 분리 |
+| 운영 | 필수 `data-status.html`, 5분 예약 수집, 실패 시 마지막 정상본 보존, 배포 성공과 수집 성공 분리 |
 | 광고 | 수소한눈 전용 AdFit 320×100 단위를 목록 6·12개 뒤, 충전소 상세 하단, 하단 접이식에 지연 요청. 페이지당 최대 4개를 유지하고 NOAD·폭 부족·Android 네이티브 광고 WebView에서는 빈 지면까지 제거 |
 
 ## 데이터 연결
 
 | 제공처 | 연결 상태·주기 | 비고 |
 |---|---|---|
-| [하잉 공개 지도](https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1) | 기본 연결, Actions 15분 간격 1회 조회 | 공개 웹 화면의 내부 조회 경로. 공식 API의 안정성 계약과 다르며 변경 시 수집 실패로 표시 |
+| [하잉 공개 지도](https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1) | 기본 연결, Actions 5분 간격 1회 조회 | 공개 웹 화면의 내부 조회 경로. 공식 API의 안정성 계약과 다르며 변경 시 수집 실패로 표시 |
 | [한국석유관리원 운영정보 API](https://www.data.go.kr/data/15133332/openapi.do) | 선택 연결 | 해당 API 활용 승인 필요. `B552532/h2nbiz_2/operationInfo` |
 | [한국석유관리원 실시간정보 API](https://www.data.go.kr/data/15133338/openapi.do) | 선택 연결 | 해당 API 활용 승인 필요. `B552532/h2nbiz_3/currentInfo` |
 
 최초 수집 248곳은 **해당 시점 공개 지도 조회 응답 수록 건수**다. 전국에 설치·운영·구축 중인 모든 시설의 총량으로 단정하지 않는다. 현재 건수와 수집·원천 갱신 시각은 실제 [수집현황](https://softm.github.io/hydrogenstation/data-status.html)에서 확인한다. API 승인 여부를 추정하거나 기존 EV 서비스 승인으로 대신하지 않는다.
 
-실시간 추천은 **수집 확인 시각과 원천 설비 갱신 시각이 모두 15분 이내**인 경우로 제한한다. 운영상태 변경 시각은 heartbeat가 아니므로 최신성의 근거로 쓰지 않는다. 공공 실시간 API의 `last_mdfcn_dt`도 문서상 운영상태갱신일자이므로 heartbeat로 확인되기 전에는 보수적으로 미확인 표시한다. 대기시간·완충대수·잔량은 원시 압력에서 추정하지 않는다.
+수집 후 15분이 지나면 운영 상태 색상과 대기 수를 미확인으로 표시한다. 공식 API 실패 시 하잉 공개 지도로 전환하고 둘 다 실패하면 이전 수집 시각을 유지한다. 운영상태 변경 시각은 heartbeat가 아니므로 최신성의 근거로 쓰지 않는다. 공공 실시간 API의 `last_mdfcn_dt`도 문서상 운영상태갱신일자이므로 heartbeat로 확인되기 전에는 보수적으로 미확인 표시한다. 대기시간·완충대수·잔량은 원시 압력에서 추정하지 않는다.
 
 공개 원본에 포함된 담당자 이름·개인전화·이메일·사업자번호·등록/수정자 계정은 저장하지 않는다. 공개 시설명·대표번호·주소 등 명시 허용 필드만 배포한다.
 
@@ -53,6 +53,6 @@ python3 -m http.server 8080 --directory dist
 - 공공 API 전환: 두 서비스의 활용 승인을 받은 동일 공공데이터 키를 [Actions Secrets](https://github.com/softm/hydrogenstation/settings/secrets/actions)의 `HYDROGEN_SERVICE_KEY`에 등록. 키가 있으면 운영·실시간 API 두 요청을 사용하며, 승인/총계 검증 실패 시 공개 경로로 몰래 전환하지 않고 실패를 표시한다.
 - 공개 Variables: `PUBLIC_NAVER_MAP_CLIENT_ID`(선택 설정), `PUBLIC_ADFIT_LIST_UNIT`, `PUBLIC_ADFIT_DETAIL_UNIT`, `PUBLIC_ADFIT_BOTTOM_UNIT`(수소한눈 전용 320×100 단위). 다른 앱의 광고 ID를 복제하지 않는다.
 - 긴급 예약 일시중지: Variable `PAUSE_H2_COLLECTION=true`. push·수동 실행은 계속 가능.
-- 무료 공공 API의 실제 한도·이용 정책은 신청 계정의 승인 화면 기준으로 확인한다. 15분마다 두 API는 1일 192요청이며, push·수동 재실행은 별도다.
+- 무료 공공 API의 실제 한도·이용 정책은 신청 계정의 승인 화면 기준으로 확인한다. 5분마다 두 API는 1일 576요청이며, push·수동 재실행은 별도다.
 
 자세한 계약·제한은 [데이터 운영 문서](docs/DATA_PIPELINE.md), 소스 출처는 [재사용 기록](docs/SOURCE_REUSE.md)에 기록했다.

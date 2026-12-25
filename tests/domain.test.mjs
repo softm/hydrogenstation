@@ -11,7 +11,7 @@ test('equipment dates are not status heartbeat; collection age controls open and
   }
   for(const observedAt of [null,'2026-10-20T00:00:00Z','2026-10-21T02:00:00Z']){
     const s=statusOf({...fixture,observedAt},now);
-    assert.equal(s.open,false);assert.equal(s.queue,null);assert.match(s.label,/최근 여유.*갱신 지연/);
+    assert.equal(s.tone,'unknown');assert.equal(s.open,false);assert.equal(s.queue,null);assert.match(s.label,/최근 여유.*갱신 지연/);
   }
   assert.equal(statusOf({...fixture,statusLabel:'상태 미확인'},now).tone,'unknown');
 });
