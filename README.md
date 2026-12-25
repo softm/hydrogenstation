@@ -56,3 +56,8 @@ python3 -m http.server 8080 --directory dist
 - 무료 공공 API의 실제 한도·이용 정책은 신청 계정의 승인 화면 기준으로 확인한다. 5분마다 두 API는 1일 576요청이며, push·수동 재실행은 별도다.
 
 자세한 계약·제한은 [데이터 운영 문서](docs/DATA_PIPELINE.md), 소스 출처는 [재사용 기록](docs/SOURCE_REUSE.md)에 기록했다.
+
+### 상세 운영 상태 직접 조회
+선택한 충전소의 운영 상태와 대기 차량은 Cloudflare Worker가 하잉 공개 지도에서 조회한다. 이 경로는 별도 인증 방식의 currentInfo와 다르다. Worker는 운영 관련 필드만 선별해 최대 60초 캐시하고 선택한 ID만 반환한다. 가격과 설비 갱신 시각은 정기 자료에 따른다. 조회 실패 시 마지막 확인 시각을 유지한다.
+
+worker 폴더에서 wrangler deploy로 배포한다. /api/health 로 공개 지도 연결을 확인하고 /api/status?stationId=충전소ID 로 상태를 조회한다. 기존 GitHub Actions 수집은 유지한다.

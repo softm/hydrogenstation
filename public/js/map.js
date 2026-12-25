@@ -1,6 +1,6 @@
 /** SOFTM-EV-MAP START 날짜:20261019 : 돌봄한눈의 선택 위치 보존과 배치 계산을 두 실제 지도 제공자에 공통 적용 */
-import * as geometry from '../vendor/hannun-map-0.4.31/popup.mjs';
-import * as placement from '../vendor/hannun-map-0.4.31/placement.mjs';
+import * as geometry from '../vendor/hannun-map-0.4.32/popup.mjs';
+import * as placement from '../vendor/hannun-map-0.4.32/placement.mjs';
 
 const INITIAL_CENTER = Object.freeze({ lat: 37.5665, lng: 126.978 });
 const LEAFLET = Object.freeze({
@@ -68,7 +68,7 @@ export function createViewportGate() {
 
 // SOFTM-H2 20261021: Sparse hydrogen network: reveal price labels sooner than EV.
 export const markerScale = zoom => zoom < 9 ? 'dot' : zoom < 11 ? 'pin' : zoom < 13 ? 'name' : 'detail';
-import {labelBudget} from '../vendor/hannun-map-0.4.31/markers.mjs';
+import {labelBudget} from '../vendor/hannun-map-0.4.32/markers.mjs';
 export {labelBudget};
 const nonNegativeCount = value => Number.isInteger(value) && value >= 0 ? value : null;
 
