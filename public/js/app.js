@@ -2,7 +2,7 @@ import {mountWorkspace} from './workspace.js';
 let workspace;
 import {mountStationComparison} from './station-comparison.js';
 import {lookup,mergeStatus} from './live-status.js';
-import {mountFilterSummary} from '../vendor/hannun-map-0.4.32/filter-popup.mjs';
+import {mountFilterSummary} from '../vendor/hannun-map/filter-popup.mjs';
 import { createMap, escapeHtml as e, parseSharedView } from './map.js';
 import { loadDataset } from './data.js';
 import { REGION_ORDER,statusOf,queryStations,priceText,hasPrice,distanceKm,formatTime,todayHours,fittedView,ageSeconds } from './domain.js';
@@ -38,6 +38,13 @@ for (const region of REGION_ORDER) {const option=document.createElement('option'
 $('keyword').value=filters.keyword;
 if (REGION_ORDER.includes(filters.region)) $('region').value=filters.region;else filters.region='';
 
+// Only restore public search controls. Never include the private favorites list.
+for(const [key,id] of [['vehicle','vehicle'],['pressure','pressure'],['sort','sort']]){
+  const value=params.get(key);
+  if(value!==null&&[...$(id).options].some(option=>option.value===value))$(id).value=filters[key]=value;
+}
+if(/^\d{1,6}$/.test(params.get('price')||''))$('max-price').value=filters.maxPrice=params.get('price');
+if(params.get('open')==='1')$('open-only').checked=filters.open=true;
 function topPriceRanks(rows){
   const ranked=(Array.isArray(rows)?rows:[]).filter(hasPrice).slice().sort((a,b)=>a.pricePerKg-b.pricePerKg||a.name.localeCompare(b.name,'ko-KR')).slice(0,5);
   return new Map(ranked.map((station,index)=>[String(station.id),index+1]));
@@ -94,6 +101,10 @@ function render({preserveScroll=true}={}){
 function viewUrl(station){
   const u=new URL(location.href);u.search='';
   if(station)u.searchParams.set('station',station.id);
+  for(const [key,value] of Object.entries({q:filters.keyword,region:filters.region,pressure:filters.pressure,price:filters.maxPrice,sort:filters.sort,open:filters.open?'1':''})){
+    if(value)u.searchParams.set(key,value);
+  }
+  u.searchParams.set('vehicle',filters.vehicle);
   const center=state.map?.getCenter();
   if(center){u.searchParams.set('lat',center.lat.toFixed(6));u.searchParams.set('lng',center.lng.toFixed(6));u.searchParams.set('z',state.map.getZoom());}
   return u.href;
@@ -154,10 +165,21 @@ function detail(s){
   $('detail-content').innerHTML=`<div class="detail-head"><button class="detail-close" data-action="close" aria-label="상세정보 닫기">×</button><span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="detail-price"><span class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원 / kg</small>':''}</span></div><p class="micro">가격 조회 ${formatTime(s.priceObservedAt)} KST · 현장 판매가격과 다를 수 있습니다.</p></div><div class="detail-content">${!status.fresh?`<div class="notice">수집이 지연되어 현재 상태는 확인이 필요합니다. 마지막 수집 상태: ${e(status.previousLabel)}. 방문 전 공식 정보나 전화로 확인해 주세요.</div>`:''}<dl><dt>이용 차종</dt><dd>${e(s.vehicleLabel)}${s.vehicles.length===1&&s.vehicles[0]==='bus'?'<br><strong>승용차 충전 불가 · 버스 전용</strong>':''}</dd><dt>상태 출처</dt><dd id="direct-status" role="status">${directNote(s)}</dd><dt>대기 현황</dt><dd>${e(queue)}${waitingBreakdown}</dd><dt>오늘 운영</dt><dd>${e(todayHours(s))}<br><small>정기시간표 기준 · 공휴일·임시 변경은 공식 정보 확인</small></dd><dt>휴게 시간</dt><dd>${s.breakTime?.start&&s.breakTime?.end?`${e(s.breakTime.start)}–${e(s.breakTime.end)}`:'미제공'}</dd><dt>설비 표기</dt><dd>${e(s.pressureLabel)}<br><small>차량 충전압력과 동일하다고 단정할 수 없습니다.</small></dd><dt>시설 유형</dt><dd>${e([s.stationType,s.equipmentType].filter(Boolean).join(' · ')||'미제공')}</dd><dt>결제 방법</dt><dd>${e(s.payment||'미제공')}</dd><dt>충전소 전화</dt><dd>${phone?`<a href="tel:${e(phone)}">${e(s.phone)}</a>`:'미제공'}</dd><dt>설비 원천 갱신</dt><dd>${formatTime(s.upstreamCheckedAt)}${s.upstreamCheckedAt?' KST':''}</dd><dt>운영상태 변경</dt><dd>${formatTime(s.operationChangedAt)}${s.operationChangedAt?' KST':''}</dd><dt>수집 확인</dt><dd>${formatTime(s.observedAt)} KST</dd></dl>${s.notice?`<p class="notice">${e(s.notice)}</p>`:''}<details class="hours"><summary>요일별 운영시간</summary><table><tbody>${hours}</tbody></table></details>${comparison.button(s,e)}<div class="detail-actions"><a class="primary" href="${e(naverNav)}" target="_blank" rel="noopener noreferrer">네이버 길찾기 ↗</a><a href="${e(kakaoSearch)}" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a><button data-action="share">공유</button></div><p class="micro">출처: <a href="https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1" target="_blank" rel="noopener noreferrer">한국석유관리원 하잉 ↗</a><br>상태·대기대수는 수집 시점의 원천 표기이며 현장 상황과 다를 수 있습니다. 대기시간·완충 가능 대수는 추정하지 않습니다.</p></div>`;
   $('detail-content').append(detailAdHost);detailAd.update(true);
 }
+// A change of selection must not rebuild every card, reset the scroll anchor or reload ads.
+function paintSelection(){
+  const active=state.selected;
+  for(const card of $('list').querySelectorAll('.station-card')){
+    const current=active===card.dataset.id;
+    if(current===card.classList.contains('selected'))continue;
+    card.classList.toggle('selected',current);
+    card.querySelector('.select-station')?.setAttribute('aria-pressed',String(current));
+  }
+  state.map?.setStations(state.rows,{selectedId:active,summaries:summaries()});
+}
 function selectStation(id,{focus=true,scroll=true}={}){
   const s=state.stations.find(row=>row.id===id);if(!s)return;
   focusBeforeDetail=document.activeElement;
-  state.selected=id;workspace?.open(id);$('detail').hidden=false;detail(s);render();void updateSelected();
+  state.selected=id;workspace?.open(id);$('detail').hidden=false;detail(s);paintSelection();void updateSelected();
   const focusMap=()=>{if(focus)state.map?.focus(s,{zoom:Math.max(12,state.map.getZoom())});};
   requestAnimationFrame(focusMap);
   if(scroll)$('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
@@ -166,7 +188,7 @@ function selectStation(id,{focus=true,scroll=true}={}){
 function closeDetail({restoreFocus=false,leaveMap=false}={}){
   state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;detailAd.update(false);
 
-  render();
+  paintSelection();
   const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(history.state,'',u);
   if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
 }
@@ -267,11 +289,22 @@ document.querySelector('.sidebar').append(controlsBox);
 for(const node of document.querySelectorAll('.search-panel,.search-controls,.results-heading,#resultNotice,.list-meta,.map-topbar,.map-top,.map-search,.power-legend,.map-legend'))controlsBox.append(node);
 controlsBox.querySelector('form').classList.add('search-form-hidden');
 workspace=mountWorkspace({
+  extraMenu:[{label:'전기차 충전소',icon:'external',run:()=>document.querySelector('.topbar .sibling')?.click()}],
+  findLabel:'충전소찾기',compareSelector:'[data-station-compare]',favoriteSelector:'.card-save,[data-favorite]',
+  shortcuts:[['지역','locate','#region'],['차종','filter','#vehicle'],['정렬','list','#sort']],
+  info:()=> '충전소 '+$('result-count').textContent+'곳',
+  actions:[
+    {label:'전화',icon:'phone',selector:'a[href^="tel:"]'},
+    {label:'길찾기',icon:'directions',selector:'.detail-actions a.primary'},
+    {label:'공유',icon:'share',selector:'[data-action="share"]'},
+    {label:'담기',icon:'plus',selector:'[data-station-compare]',active:'담김'}
+  ],
   history:true,
   host:document.querySelector('main.workspace'),title:'수소한눈',map:()=>state.map,
   list:$('list'),input:$('keyword'),searchForm:$('search-form'),detail:$('detail'),
   actionSelector:'.select-station',select:selectStation,close:()=>{if(state.selected)closeDetail()},
   controls:{
+    fit:()=>$('nation').click(),
     plus:()=>document.querySelector('[data-map-zoom="1"]')?.click(),
     minus:()=>document.querySelector('[data-map-zoom="-1"]')?.click(),
     locate:()=>$('locate').click(),research:()=>$('search-area').click(),layers:api=>{
@@ -288,7 +321,7 @@ workspace=mountWorkspace({
     {label:'개인정보 처리방침',icon:'list',run:()=>location.assign('./privacy.html')}],
   filters:controlsBox,canvas:document.querySelector('.map-section'),rowSelector:'.station-card',
   footer:document.querySelector('.sidebar-footer'),
-  saved:{label:'관심 충전소',icon:'saved',run:a=>{a.setWorkspace(a.root.dataset.workspace==='saved'?'search':'saved');if(matchMedia('(max-width:1000px)').matches)a.setMode('list')}},
+  saved:{label:'관심 충전소',icon:'saved',run:a=>{a.setWorkspace(a.root.dataset.workspace==='saved'?'search':'saved');}},
   compare:()=>document.querySelector('.station-views [data-open]').click()
 });
 workspace.ui.root.querySelector('.hn-tools').after(document.querySelector('.station-tools'));

@@ -1,6 +1,6 @@
 /** SOFTM-EV-MAP START 날짜:20261019 : 돌봄한눈의 선택 위치 보존과 배치 계산을 두 실제 지도 제공자에 공통 적용 */
-import * as geometry from '../vendor/hannun-map-0.4.32/popup.mjs';
-import * as placement from '../vendor/hannun-map-0.4.32/placement.mjs';
+import * as geometry from '../vendor/hannun-map/popup.mjs';
+import * as placement from '../vendor/hannun-map/placement.mjs';
 
 const INITIAL_CENTER = Object.freeze({ lat: 37.5665, lng: 126.978 });
 const LEAFLET = Object.freeze({
@@ -68,7 +68,7 @@ export function createViewportGate() {
 
 // SOFTM-H2 20261021: Sparse hydrogen network: reveal price labels sooner than EV.
 export const markerScale = zoom => zoom < 9 ? 'dot' : zoom < 11 ? 'pin' : zoom < 13 ? 'name' : 'detail';
-import {labelBudget} from '../vendor/hannun-map-0.4.32/markers.mjs';
+import {labelBudget} from '../vendor/hannun-map/markers.mjs';
 export {labelBudget};
 const nonNegativeCount = value => Number.isInteger(value) && value >= 0 ? value : null;
 
@@ -379,15 +379,23 @@ export async function createMap({ container, config = {}, onSelect = () => {}, o
     const pins = [...canvas.querySelectorAll('.ev-map-pin')].sort((a, b) => Number(b.classList.contains('is-selected')) - Number(a.classList.contains('is-selected')));
     let accepted = 0;
     const limit = labelBudget(engine.getZoom(), bounds.width, bounds.height);
+    // Batch DOM writes and reads so each station does not force a full layout.
+    const candidates = [];
     for (const pin of pins) {
       const label = pin.querySelector('.ev-map-pin-label');
       if (!label) continue;
-      const selected = pin.classList.contains('is-selected');
-      label.hidden = !selected && accepted >= limit;
-      if (label.hidden) continue;
+      label.hidden = false;
       label.style.visibility = 'hidden';
       label.style.transform = 'translateX(-50%)';
-      const result = placement.fit([label.getBoundingClientRect()], pin.getBoundingClientRect(), bounds, occupied, labelSides.get(pin.dataset.stationId));
+      candidates.push({pin, label});
+    }
+    for (const item of candidates) {
+      item.box = item.label.getBoundingClientRect();
+      item.anchor = item.pin.getBoundingClientRect();
+    }
+    for (const {pin, label, box, anchor} of candidates) {
+      const result = accepted >= limit && !pin.classList.contains('is-selected') ? null
+        : placement.fit([box], anchor, bounds, occupied, labelSides.get(pin.dataset.stationId));
       label.hidden = !result;
       if (result) {
         label.style.transform = `translateX(-50%) translate(${result.dx}px, ${result.dy}px)`;
