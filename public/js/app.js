@@ -324,7 +324,7 @@ workspace=mountWorkspace({
   saved:{label:'관심 충전소',icon:'saved',run:a=>{a.setWorkspace(a.root.dataset.workspace==='saved'?'search':'saved');}},
   compare:()=>document.querySelector('.station-views [data-open]').click()
 });
-workspace.ui.root.querySelector('.hn-tools').after(document.querySelector('.station-tools'));
+comparison.mountOverlay(workspace.ui.root);
 await refresh({initial:true});
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
