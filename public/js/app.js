@@ -1,10 +1,9 @@
+import {mountWorkspace} from './workspace.js';
+let workspace;
 import {mountStationComparison} from './station-comparison.js';
 import {lookup,mergeStatus} from './live-status.js';
-import {bindConditionIndicator} from '../vendor/hannun-map-0.4.32/condition-indicator.mjs';
-import {mapIcon as sharedIcon} from '../vendor/hannun-map-0.4.32/icons.mjs';
 import {mountFilterSummary} from '../vendor/hannun-map-0.4.32/filter-popup.mjs';
 import { createMap, escapeHtml as e, parseSharedView } from './map.js';
-import { setupMobileMapFocus } from './mobile-map-focus.js';
 import { loadDataset } from './data.js';
 import { REGION_ORDER,statusOf,queryStations,priceText,hasPrice,distanceKm,formatTime,todayHours,fittedView,ageSeconds } from './domain.js';
 import { mountAdBanner } from './ads.js';
@@ -18,7 +17,7 @@ const state={stations:[],manifest:null,collection:null,rows:[],selected:null,map
 const filters={keyword:params.get('q')||'',region:params.get('region')||'',vehicle:'car',pressure:'',maxPrice:'',open:false,favorite:false,viewport:false,sort:'name'};
 let favorites=new Set();
 try { const saved=JSON.parse(localStorage.getItem('h2-favorites-v1')||'[]');if(Array.isArray(saved)) favorites=new Set(saved.filter(x=>typeof x==='string')); } catch {}
-let toastTimer,searchTimer,refreshTask,focusBeforeDetail,mobileMapFocus;
+let toastTimer,searchTimer,refreshTask,focusBeforeDetail;
 function toast(message) {$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,4500);}
 function saveFavorites(){try{localStorage.setItem('h2-favorites-v1',JSON.stringify([...favorites]));}catch{toast('이 브라우저에서는 관심 충전소를 저장할 수 없습니다.');}}
 const adConfig=window.H2_AD_CONFIG||{};
@@ -56,7 +55,7 @@ function card(s){
   return `<article class="station-card${state.selected===s.id?' selected':''}${rank?' top-price-card':''}" data-id="${e(s.id)}"><button class="select-station" type="button" data-select="${e(s.id)}" aria-label="${e(s.name)} 상세정보" aria-pressed="${state.selected===s.id}"><div class="card-status">${rank?`<span class="top-price-rank">최저가 ${rank}위</span>`:''}<span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><span>${e(s.vehicleLabel)}</span><span class="distance">${km!==null?`${km.toFixed(1)} km`:e(s.region)}</span></div><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="card-bottom"><div class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원/kg</small>':''}</div><div class="card-facts">${e(queue)} · ${e(s.pressureLabel)}<br>${e(todayHours(s))}</div></div></button>${comparison.button(s,e)}<button class="favorite-btn" type="button" data-favorite="${e(s.id)}" aria-label="${e(s.name)} 관심 충전소" aria-pressed="${favorites.has(s.id)}">${favorites.has(s.id)?'★':'☆'}</button></article>`;
 }
 function summaries(){return new Map(state.stations.map(s=>{const summary=statusOf(s);return [s.id,{tone:summary.tone,label:summary.label,price:s.pricePerKg,topRank:state.priceRanks.get(String(s.id))||null}];}));}
-const indicator=bindConditionIndicator($('focus-dock-more'),sharedIcon);
+
 const summaryView=mountFilterSummary(document.querySelector('.search-controls'),{reset:()=>nation({reset:true})});
 function render({preserveScroll=true}={}){
   const active=[];
@@ -69,8 +68,8 @@ function render({preserveScroll=true}={}){
     }});
   }
   summaryView.update(active);
-  indicator.update({active:active.length>0});
-  const top=$('list').scrollTop;
+  workspace?.ui.setExtraConditionsActive(Boolean(active.length>0));
+  const top=workspace?.scroller.scrollTop||0;
   state.rows=queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
   state.priceRanks=topPriceRanks(state.rows);
   $('result-count').textContent=state.rows.length.toLocaleString('ko-KR');
@@ -86,7 +85,8 @@ function render({preserveScroll=true}={}){
   } else {
     $('list').innerHTML='<div class="empty"><div class="empty-symbol">H₂</div><h2>조건에 맞는 충전소가 없어요</h2><p>지도를 넓히거나 검색 조건을 바꿔 보세요.\n상태가 오래된 곳은 ‘영업 확인’에서 제외됩니다.</p><button data-action="nation">전국 충전소 보기</button></div>';
   }
-  if(preserveScroll)$('list').scrollTop=top;
+  if(workspace)workspace.scroller.scrollTop=preserveScroll?top:0;
+  workspace?.sync(state.rows,state.selected);
   state.map?.setStations(state.rows,{selectedId:state.selected,summaries:summaries()});
   const delayed=state.manifest&&ageSeconds(state.manifest.generatedAt)>(state.manifest.freshnessThresholdSeconds||900);
   $('collected-at').textContent=state.manifest?`${delayed?'갱신 지연 · ':''}수집 ${formatTime(state.manifest.generatedAt)} KST`:'수집 정보 없음';
@@ -157,29 +157,26 @@ function detail(s){
 function selectStation(id,{focus=true,scroll=true}={}){
   const s=state.stations.find(row=>row.id===id);if(!s)return;
   focusBeforeDetail=document.activeElement;
-  state.selected=id;$('detail').hidden=false;detail(s);render();void updateSelected();
+  state.selected=id;workspace?.open(id);$('detail').hidden=false;detail(s);render();void updateSelected();
   const focusMap=()=>{if(focus)state.map?.focus(s,{zoom:Math.max(12,state.map.getZoom())});};
-  if(mobileMapFocus?.isMobile()){mobileMapFocus.enterDetail();mobileMapFocus.afterLayout(focusMap);}else focusMap();
-  if(scroll&&!mobileMapFocus?.isActive())$('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
-  history.replaceState(null,'',viewUrl(s));
+  requestAnimationFrame(focusMap);
+  if(scroll)$('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
+  history.replaceState(history.state,'',viewUrl(s));
 }
 function closeDetail({restoreFocus=false,leaveMap=false}={}){
-  state.selected=null;$('detail').hidden=true;detailAd.update(false);
-  if(mobileMapFocus?.isActive()){
-    if(leaveMap)mobileMapFocus.exit({restoreFocus});
-    else mobileMapFocus.enterFullMap();
-  }
+  state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;detailAd.update(false);
+
   render();
-  const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(null,'',u);
-  if(restoreFocus&&!mobileMapFocus?.isActive()&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
+  const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(history.state,'',u);
+  if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
 }
 function nation({reset=false}={}){
   if(reset){filters.keyword='';filters.region='';filters.pressure='';filters.maxPrice='';filters.open=false;filters.favorite=false;filters.vehicle='car';$('keyword').value='';$('region').value='';$('vehicle').value='car';$('pressure').value='';$('max-price').value='';$('open-only').checked=false;$('favorites-only').checked=false;}
   filters.viewport=false;state.bounds=null;
-  state.selected=null;$('detail').hidden=true;
+  state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
   const view=fittedView(state.stations,$('map').clientWidth,$('map').clientHeight);
   const baseZoom=view?.zoom||6;
-  const initialZoom=mobileMapFocus?.isMobile()?Math.min(19,baseZoom+2):baseZoom;
+  const initialZoom=matchMedia('(max-width:1000px)').matches?Math.min(19,baseZoom+2):baseZoom;
   state.map?.setCenter(view?.center||{lat:36.1,lng:127.75},initialZoom);render({preserveScroll:false});
 }
 function search({move=false}={}){
@@ -196,7 +193,7 @@ async function locate({quiet=false}={}){
   return new Promise(resolve=>navigator.geolocation.getCurrentPosition(position=>{
     state.origin={lat:position.coords.latitude,lng:position.coords.longitude};
     filters.viewport=true;filters.region='';$('region').value='';filters.sort='distance';$('sort').value='distance';
-    state.map?.locate(state.origin);state.map?.setCenter(state.origin,mobileMapFocus?.isMobile()?13:12);render({preserveScroll:false});
+    state.map?.locate(state.origin);state.map?.setCenter(state.origin,matchMedia('(max-width:1000px)').matches?13:12);render({preserveScroll:false});
     $('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent='위치 권한 허용됨, 현재 위치 기준 표시';resolve(true);
   },error=>{$('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent=error.code===1?'위치 권한 거부됨':'현재 위치 확인 실패';if(!quiet)toast(error.code===1?'현재 위치로 시작하려면 브라우저 설정에서 위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했습니다. 위치 서비스를 켜거나 지역을 선택해 주세요.');resolve(false);},{enableHighAccuracy:false,timeout:10000,maximumAge:60000}));
 }
@@ -237,7 +234,7 @@ $('reset').addEventListener('click',()=>nation({reset:true}));$('nation').addEve
 $('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>{void refresh();void updateSelected();});
 $('map-type-toggle').addEventListener('click',()=>{if(!state.map?.supportsMapType?.())return;const next=state.map.getMapType?.()==='satellite'?'normal':'satellite';if(state.map.setMapType?.(next)){const satellite=next==='satellite';$('map-type-toggle').setAttribute('aria-pressed',String(satellite));$('map-type-toggle').textContent=satellite?'일반 지도':'위성 지도';}});
 $('mobile-map-layer').addEventListener('click',()=>$('map-type-toggle').click());
-$('mobile-map-restore').addEventListener('click',()=>mobileMapFocus?.exit({restoreFocus:false}));
+$('mobile-map-restore').addEventListener('click',()=>workspace.ui.setMode('map'));
 $('mobile-map-share').addEventListener('click',async()=>{
   const station=state.stations.find(s=>s.id===state.selected);
   const url=viewUrl(station);
@@ -246,12 +243,12 @@ $('mobile-map-share').addEventListener('click',async()=>{
 $('search-area').addEventListener('click',()=>{state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});if(!state.rows.length)toast('현재 지도 안에 표시할 충전소가 없습니다.');});
 $('auto-search').addEventListener('change',()=>{if($('auto-search').checked){state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});}});
 $('view-toggle').addEventListener('click',()=>{
-  if(mobileMapFocus?.isMobile()){mobileMapFocus.enterFullMap();return;}
+  if(workspace){workspace.ui.setMode('list');return;}
   const expanded=document.body.classList.toggle('list-expanded');$('view-toggle').setAttribute('aria-pressed',String(expanded));$('view-toggle').textContent=expanded?'지도 크게':'목록 크게';setTimeout(()=>state.map?.resize(),50);
 });
 $('list').addEventListener('click',event=>{
   const favorite=event.target.closest('[data-favorite]');if(favorite){const id=favorite.dataset.favorite;favorites.has(id)?favorites.delete(id):favorites.add(id);saveFavorites();render();return;}
-  const selected=event.target.closest('[data-select]');if(selected){selectStation(selected.dataset.select);return;}
+  const selected=event.target.closest('[data-select]');if(selected&&!selected.classList.contains('hn-row')){selectStation(selected.dataset.select);return;}
   const action=event.target.closest('[data-action]')?.dataset.action;if(action==='nation')nation({reset:true});if(action==='retry')refresh();
 });
 $('detail').addEventListener('click',async event=>{
@@ -264,40 +261,41 @@ $('detail').addEventListener('click',async event=>{
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('detail').hidden)closeDetail({restoreFocus:true});});
 
+const controlsBox=document.createElement('div');
+controlsBox.className='service-controls';
+document.querySelector('.sidebar').append(controlsBox);
+for(const node of document.querySelectorAll('.search-panel,.search-controls,.results-heading,#resultNotice,.list-meta,.map-topbar,.map-top,.map-search,.power-legend,.map-legend'))controlsBox.append(node);
+controlsBox.querySelector('form').classList.add('search-form-hidden');
+workspace=mountWorkspace({
+  history:true,
+  host:document.querySelector('main.workspace'),title:'수소한눈',map:()=>state.map,
+  list:$('list'),input:$('keyword'),searchForm:$('search-form'),detail:$('detail'),
+  actionSelector:'.select-station',select:selectStation,close:()=>{if(state.selected)closeDetail()},
+  controls:{locate:()=>$('locate').click(),research:()=>$('search-area').click(),layers:()=>$('map-type-toggle').click(),share:()=>$('mobile-map-share').click()},
+  refresh:()=>refresh(),
+  onScrollSelect:id=>state.map?.setStations(state.rows,{selectedId:id,summaries:summaries()}),
+  workspace:next=>{filters.favorite=next==='saved';$('favorites-only').checked=filters.favorite;render({preserveScroll:false})},
+  viewChanged:mode=>{$('list').dataset.density=mode==='compact'?'simple':mode},
+  menu:[{label:'전국 보기',icon:'fit',run:()=>$('nation').click()},
+    {label:'다시 불러오기',icon:'refresh',run:()=>refresh()},
+    {label:'수집 현황',icon:'list',run:()=>location.assign('./data-status.html')},
+    {label:'개인정보 처리방침',icon:'list',run:()=>location.assign('./privacy.html')}],
+  filters:controlsBox,canvas:document.querySelector('.map-section'),rowSelector:'.station-card',
+  footer:document.querySelector('.sidebar-footer'),
+  saved:{label:'관심 충전소',icon:'saved',run:a=>{a.setWorkspace(a.root.dataset.workspace==='saved'?'search':'saved');if(matchMedia('(max-width:1000px)').matches)a.setMode('list')}},
+  compare:()=>document.querySelector('.station-views [data-open]').click()
+});
+workspace.ui.root.querySelector('.hn-tools').after(document.querySelector('.station-tools'));
 await refresh({initial:true});
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
     state.bounds=bounds;
-    if($('auto-search').checked){filters.viewport=true;if(context?.source==='user'&&!mobileMapFocus?.isActive()){state.selected=null;$('detail').hidden=true;}render({preserveScroll:false});}
+    if($('auto-search').checked){filters.viewport=true;if(context?.source==='user'){state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;}render({preserveScroll:false});}
     if(!state.origin&&filters.sort==='distance')render();
   },onError:error=>toast(error.message)});
-  mobileMapFocus=setupMobileMapFocus({
-    workspace:document.querySelector('.workspace'),
-    sidebar:document.querySelector('.sidebar'),
-    mapSection:$('map-section'),
-    results:$('list'),
-    detail:$('detail'),
-    detailHandle:$('detail-sheet-handle'),
-    expandButton:$('detail-expand-toggle'),
-    fullMapButton:$('detail-full-map'),
-    dock:$('mobile-focus-dock'),
-    dockList:$('focus-dock-list'),
-    dockFavorites:$('focus-dock-favorites'),
-    dockMore:$('focus-dock-more'),
-    listHandle:$('list-sheet-handle'),
-    listCollapse:$('list-sheet-collapse'),
-    listClose:$('list-sheet-close'),
-    onResize:()=>state.map?.resize(),
-    onModeChange:(mode)=>{
-      if(mode==='open-list'){mobileMapFocus.openList();requestAnimationFrame(()=>$('list').focus({preventScroll:true}));return;}
-      if(mode==='open-favorites'){filters.favorite=true;$('favorites-only').checked=true;render({preserveScroll:false});mobileMapFocus.openList();requestAnimationFrame(()=>$('list').focus({preventScroll:true}));return;}
-      const selected=state.stations.find(row=>row.id===state.selected);if(selected)state.map?.focus(selected,{zoom:Math.max(12,state.map.getZoom())});
-    },
-    onRequestClose:()=>closeDetail({restoreFocus:true})
-  });
   $('map-type-toggle').hidden=!state.map?.supportsMapType?.();
   $('mobile-map-layer').hidden=!state.map?.supportsMapType?.();
-  if(mobileMapFocus?.isMobile())mobileMapFocus.enterFullMap();
+
   const shared=params.get('station');
   if(shared){const s=state.stations.find(row=>row.id===shared);if(s){filters.vehicle='';$('vehicle').value='';selectStation(shared,{scroll:false,focus:!sharedView});}else toast('공유된 충전소를 현재 수집 목록에서 찾지 못했습니다.');}
   if(sharedView)state.map.setCenter(sharedView.center,sharedView.zoom);
