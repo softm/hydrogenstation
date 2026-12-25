@@ -13,7 +13,7 @@ export function mergeStatus(station,result,now=Date.now()){
 export async function lookup(id){
   const url=new URL(api);
   url.searchParams.set('stationId',id);
-  const response=await fetch(url,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
+  const response=await fetch(url,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(40000)});
   if(!response.ok)throw Error('Status unavailable');
   return response.json();
 }

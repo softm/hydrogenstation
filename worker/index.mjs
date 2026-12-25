@@ -29,25 +29,32 @@ export async function respond(request,cache,fetcher=fetch,now=Date.now){
   if(!health&&url.pathname!=='/api/status')return reply(404,{code:'NOT_FOUND'});
   const id=url.searchParams.get('stationId');
   if(health?url.search.length:(!validId(id)||url.searchParams.size!==1))return reply(400,{code:'INVALID_REQUEST'});
+  let stage='cache';
   try{
     const hit=await cache.match(cacheURL);
     let batch=hit&&await hit.json();
     const age=now()-Date.parse(batch?.observedAt);
     const cached=age>=0&&age<60000;
     if(!cached){
+      stage='network';
       const response=await fetcher(base+'sts/inf/getAjaxChrstnList.do',{
-        method:'POST',body:'{}',redirect:'error',signal:AbortSignal.timeout(10000),
-        headers:{Accept:'application/json','Content-Type':'application/json',Referer:base+'sch/rtSearch.do?tabNo=1'}
+        method:'POST',body:'{}',redirect:'error',signal:AbortSignal.timeout(35000),
+        headers:{'User-Agent':'hydrogenstation/1.0 (+https://github.com/softm/hydrogenstation)',Accept:'application/json','Content-Type':'application/json',Referer:base+'sch/rtSearch.do?tabNo=1'}
       });
+      stage='http-'+response.status;
       if(!response.ok||Number(response.headers.get('content-length'))>15000000)throw Error('upstream');
-      const stations=project((await response.json()).data);
+      stage='json';
+      const payload=await response.json();
+      stage='schema';
+      const stations=project(payload.data);
       batch={stations,observedAt:new Date(now()).toISOString()};
+      stage='store';
       await cache.put(cacheURL,Response.json(batch,{headers:{'Cache-Control':'public,max-age=60'}}));
     }
     const info={source:'h2nbiz-public-map',observedAt:batch.observedAt,cached};
     if(health)return reply(200,{...info,ready:true,count:Object.keys(batch.stations).length});
     if(!Object.hasOwn(batch.stations,id))return reply(404,{code:'NOT_FOUND'});
     return reply(200,{...info,station:batch.stations[id]});
-  }catch{return reply(503,{ready:false,code:'SOURCE_UNAVAILABLE',retryAfterSeconds:60});}
+  }catch{return reply(503,{ready:false,code:'SOURCE_UNAVAILABLE',stage,retryAfterSeconds:60});}
 }
 export default {fetch(request){return respond(request,caches.default)}};
