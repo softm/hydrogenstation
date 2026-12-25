@@ -20,7 +20,7 @@ export function statusOf(station, now = Date.now(), threshold = 900) {
   const reportedOpen = !closed && /여유|보통|혼잡|영업중/.test(label);
   const open = fresh && reportedOpen;
   const queue = open && Number.isInteger(station.waitingTotal) && station.waitingTotal >= 0 ? station.waitingTotal : null;
-  const tone = closed ? 'unavailable' : reportedOpen ? (/혼잡/.test(label) ? 'busy' : /보통/.test(label) ? 'moderate' : 'available') : 'unknown';
+  const tone = !fresh ? 'unknown' : closed ? 'unavailable' : reportedOpen ? (/혼잡/.test(label) ? 'busy' : /보통/.test(label) ? 'moderate' : 'available') : 'unknown';
   return {fresh, open, queue, tone, label:fresh ? knownLabel : `최근 ${knownLabel} · 갱신 지연`, previousLabel:knownLabel};
 }
 export function distanceKm(a,b) {

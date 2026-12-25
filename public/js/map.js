@@ -1,6 +1,6 @@
 /** SOFTM-EV-MAP START 날짜:20261019 : 돌봄한눈의 선택 위치 보존과 배치 계산을 두 실제 지도 제공자에 공통 적용 */
-import '../vendor/homecare/care-popup-geometry.js';
-import '../vendor/homecare/map-marker-placement.js';
+import * as geometry from '../vendor/hannun-map-0.4.31/popup.mjs';
+import * as placement from '../vendor/hannun-map-0.4.31/placement.mjs';
 
 const INITIAL_CENTER = Object.freeze({ lat: 37.5665, lng: 126.978 });
 const LEAFLET = Object.freeze({
@@ -68,10 +68,8 @@ export function createViewportGate() {
 
 // SOFTM-H2 20261021: Sparse hydrogen network: reveal price labels sooner than EV.
 export const markerScale = zoom => zoom < 9 ? 'dot' : zoom < 11 ? 'pin' : zoom < 13 ? 'name' : 'detail';
-export const labelBudget = (zoom, width = 800, height = 600) => {
-  const cap = zoom < 12 ? 6 : zoom < 14 ? 12 : zoom < 16 ? 24 : 40;
-  return Math.max(1, Math.min(cap, Math.floor(Math.max(1, width) * Math.max(1, height) / (zoom < 14 ? 32000 : zoom < 16 ? 24000 : 16000))));
-};
+import {labelBudget} from '../vendor/hannun-map-0.4.31/markers.mjs';
+export {labelBudget};
 const nonNegativeCount = value => Number.isInteger(value) && value >= 0 ? value : null;
 
 export function buildMarkerModels(stations, { selectedId, summaries = new Map() } = {}) {
@@ -389,7 +387,7 @@ export async function createMap({ container, config = {}, onSelect = () => {}, o
       if (label.hidden) continue;
       label.style.visibility = 'hidden';
       label.style.transform = 'translateX(-50%)';
-      const result = globalThis.CareMarkerPlacement.fit([label.getBoundingClientRect()], pin.getBoundingClientRect(), bounds, occupied, labelSides.get(pin.dataset.stationId));
+      const result = placement.fit([label.getBoundingClientRect()], pin.getBoundingClientRect(), bounds, occupied, labelSides.get(pin.dataset.stationId));
       label.hidden = !result;
       if (result) {
         label.style.transform = `translateX(-50%) translate(${result.dx}px, ${result.dy}px)`;
@@ -547,7 +545,7 @@ export async function createMap({ container, config = {}, onSelect = () => {}, o
         if (!engine || destroyed || !gate.isPreserved()) return;
         const mapRect = canvas.getBoundingClientRect();
         const covering = obstacles().filter(rect => rect.left < mapRect.right && rect.right > mapRect.left && rect.top < mapRect.bottom && rect.bottom > mapRect.top).sort((a, b) => b.width * b.height - a.width * a.height)[0];
-        const point = globalThis.CarePopupGeometry.focusCenter(requestedView.point, engine.getBounds(), mapRect, covering, { top: 64, right: 64, bottom: 36, left: 28, gap: 20 });
+        const point = geometry.focusCenter(requestedView.point, engine.getBounds(), mapRect, covering, { top: 64, right: 64, bottom: 36, left: 28, gap: 20 });
         if (isCoordinate(point)) engine.setView(point, requestedView.zoom);
         queueLabels();
       });
