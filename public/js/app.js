@@ -271,7 +271,13 @@ workspace=mountWorkspace({
   host:document.querySelector('main.workspace'),title:'수소한눈',map:()=>state.map,
   list:$('list'),input:$('keyword'),searchForm:$('search-form'),detail:$('detail'),
   actionSelector:'.select-station',select:selectStation,close:()=>{if(state.selected)closeDetail()},
-  controls:{locate:()=>$('locate').click(),research:()=>$('search-area').click(),layers:()=>$('map-type-toggle').click(),share:()=>$('mobile-map-share').click()},
+  controls:{
+    plus:()=>document.querySelector('[data-map-zoom="1"]')?.click(),
+    minus:()=>document.querySelector('[data-map-zoom="-1"]')?.click(),
+    locate:()=>$('locate').click(),research:()=>$('search-area').click(),layers:api=>{
+      $('map-type-toggle').click();
+      api.root.querySelector('[data-action=layers]').setAttribute('aria-pressed',String(state.map?.getMapType?.()==='satellite'));
+    },share:()=>$('mobile-map-share').click()},
   refresh:()=>refresh(),
   onScrollSelect:id=>state.map?.setStations(state.rows,{selectedId:id,summaries:summaries()}),
   workspace:next=>{filters.favorite=next==='saved';$('favorites-only').checked=filters.favorite;render({preserveScroll:false})},
