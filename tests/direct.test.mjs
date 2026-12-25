@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {respond} from '../worker/index.mjs';
+import {mergeStatus} from '../public/js/live-status.js';
+const station={id:'H1',pricePerKg:9000,observedAt:'2026-01-01T00:00:00Z'};
+test('direct status strips private data, preserves zero and age, verifies identity and scope',async()=>{
+ let saved,calls=0;
+ const cache={match:async()=>saved?.clone(),put:async(_,r)=>{saved=r}};
+ const fetcher=async()=>{calls++;return Response.json({data:[{chrstnMno:'H1',chrstnPicFlnm:'PRIVATE',waitVhcleAlge:'여유',waitVhcleAlgeCnt:'0'}]})};
+ const get=(query,origin='https://softm.github.io')=>respond(new Request('https://example.org/api/status?'+query,{headers:{origin}}),cache,fetcher);
+ assert.equal((await get('stationId=H1','https://other.invalid')).status,403);
+ assert.equal((await get('stationId=H1&stationId=H2')).status,400);
+ assert.equal(calls,0);
+ const result=await (await get('stationId=H1')).json();
+ assert.ok(!(await saved.clone().text()).includes('PRIVATE'));
+ const data=mergeStatus(station,result);
+ assert.equal(data.waitingTotal,0);assert.equal(data.waitingCars,null);assert.equal(data.pricePerKg,9000);
+ assert.throws(()=>mergeStatus({...station,id:'H2'},result));
+ assert.throws(()=>mergeStatus(station,result,Date.now()+180000));
+ const again=await (await get('stationId=H1')).json();
+ assert.equal(again.observedAt,result.observedAt);assert.equal(again.cached,true);assert.equal(calls,1);
+ assert.equal((await get('stationId=other')).status,404);
+});

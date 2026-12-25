@@ -1,4 +1,7 @@
-import {mountFilterSummary} from '../vendor/hannun-map-0.4.31/filter-popup.mjs';
+import {lookup,mergeStatus} from './live-status.js';
+import {bindConditionIndicator} from '../vendor/hannun-map-0.4.32/condition-indicator.mjs';
+import {mapIcon as sharedIcon} from '../vendor/hannun-map-0.4.32/icons.mjs';
+import {mountFilterSummary} from '../vendor/hannun-map-0.4.32/filter-popup.mjs';
 import { createMap, escapeHtml as e, parseSharedView } from './map.js';
 import { setupMobileMapFocus } from './mobile-map-focus.js';
 import { loadDataset } from './data.js';
@@ -45,6 +48,7 @@ function card(s){
   return `<article class="station-card${state.selected===s.id?' selected':''}${rank?' top-price-card':''}" data-id="${e(s.id)}"><button class="select-station" type="button" data-select="${e(s.id)}" aria-label="${e(s.name)} 상세정보" aria-pressed="${state.selected===s.id}"><div class="card-status">${rank?`<span class="top-price-rank">최저가 ${rank}위</span>`:''}<span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><span>${e(s.vehicleLabel)}</span><span class="distance">${km!==null?`${km.toFixed(1)} km`:e(s.region)}</span></div><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="card-bottom"><div class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원/kg</small>':''}</div><div class="card-facts">${e(queue)} · ${e(s.pressureLabel)}<br>${e(todayHours(s))}</div></div></button><button class="favorite-btn" type="button" data-favorite="${e(s.id)}" aria-label="${e(s.name)} 관심 충전소" aria-pressed="${favorites.has(s.id)}">${favorites.has(s.id)?'★':'☆'}</button></article>`;
 }
 function summaries(){return new Map(state.stations.map(s=>{const summary=statusOf(s);return [s.id,{tone:summary.tone,label:summary.label,price:s.pricePerKg,topRank:state.priceRanks.get(String(s.id))||null}];}));}
+const indicator=bindConditionIndicator($('focus-dock-more'),sharedIcon);
 const summaryView=mountFilterSummary(document.querySelector('.search-controls'),{reset:()=>nation({reset:true})});
 function render({preserveScroll=true}={}){
   const active=[];
@@ -57,6 +61,7 @@ function render({preserveScroll=true}={}){
     }});
   }
   summaryView.update(active);
+  indicator.update({active:active.length>0});
   const top=$('list').scrollTop;
   state.rows=queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
   state.priceRanks=topPriceRanks(state.rows);
@@ -85,6 +90,48 @@ function viewUrl(station){
   if(center){u.searchParams.set('lat',center.lat.toFixed(6));u.searchParams.set('lng',center.lng.toFixed(6));u.searchParams.set('z',state.map.getZoom());}
   return u.href;
 }
+const directResults=new Map(),requests=new Map();
+function applyDirect(station){
+  const result=directResults.get(station.id);
+  if(!result)return station;
+  try{return mergeStatus(station,result);}
+  catch{directResults.delete(station.id);return station;}
+}
+function directNote(s){
+  const request=requests.get(s.id);
+  if(request?.pending)return '하잉에서 운영 상태와 대기 차량을 확인하고 있습니다.';
+  if(request?.failed)return '직접 조회 지연 · 이전 확인 시각을 유지합니다.';
+  return s.direct?'하잉 직접 조회 · 최대 60초 캐시':'정기 수집 자료';
+}
+async function updateSelected(){
+  const id=state.selected;
+  if(!id||document.hidden||$('detail').hidden)return;
+  const prev=requests.get(id);
+  if(prev?.pending||Date.now()<prev?.retry)return;
+  const request={pending:true,retry:Date.now()+60000};
+  requests.set(id,request);
+  const note=$('direct-status');
+  if(note)note.textContent=directNote({id});
+  try{
+    const data=await lookup(id);
+    const index=state.stations.findIndex(row=>row.id===id);
+    if(index<0)return;
+    const current=state.stations[index];
+    const next=mergeStatus(current,data);
+    if(next!==current){
+      directResults.set(id,data);
+      state.stations[index]=next;
+      render();
+    }
+  }catch{request.failed=true;}
+  finally{
+    request.pending=false;
+    if(state.selected===id&&!$('detail').hidden){
+      const row=state.stations.find(s=>s.id===id);
+      if(row)detail(row);
+    }
+  }
+}
 function detail(s){
   const status=statusOf(s);
   const days=['월','화','수','목','금','토','일','공휴일'];
@@ -96,13 +143,13 @@ function detail(s){
   const naverNav=mapPoint?`https://map.naver.com/p/directions/-/${s.lng},${s.lat},${encodeURIComponent(s.name)},0,PLACE_POI/-/car?c=15.00,0,0,0,dh`:naverSearch;
   const queue=status.queue!==null?`${status.queue}대 (조회 ${formatTime(s.observedAt)} KST)`:'현재 대기차량 수 미확인';
   const waitingBreakdown=status.open&&(Number.isInteger(s.waitingCars)||Number.isInteger(s.waitingBuses))?`<br><small>승용 ${s.waitingCars??'미제공'} · 승용 외 ${s.waitingBuses??'미제공'}대</small>`:'';
-  $('detail-content').innerHTML=`<div class="detail-head"><button class="detail-close" data-action="close" aria-label="상세정보 닫기">×</button><span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="detail-price"><span class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원 / kg</small>':''}</span></div><p class="micro">가격 조회 ${formatTime(s.priceObservedAt)} KST · 현장 판매가격과 다를 수 있습니다.</p></div><div class="detail-content">${!status.fresh?`<div class="notice">수집이 지연되어 현재 상태는 확인이 필요합니다. 마지막 수집 상태: ${e(status.previousLabel)}. 방문 전 공식 정보나 전화로 확인해 주세요.</div>`:''}<dl><dt>이용 차종</dt><dd>${e(s.vehicleLabel)}${s.vehicles.length===1&&s.vehicles[0]==='bus'?'<br><strong>승용차 충전 불가 · 버스 전용</strong>':''}</dd><dt>대기 현황</dt><dd>${e(queue)}${waitingBreakdown}</dd><dt>오늘 운영</dt><dd>${e(todayHours(s))}<br><small>정기시간표 기준 · 공휴일·임시 변경은 공식 정보 확인</small></dd><dt>휴게 시간</dt><dd>${s.breakTime?.start&&s.breakTime?.end?`${e(s.breakTime.start)}–${e(s.breakTime.end)}`:'미제공'}</dd><dt>설비 표기</dt><dd>${e(s.pressureLabel)}<br><small>차량 충전압력과 동일하다고 단정할 수 없습니다.</small></dd><dt>시설 유형</dt><dd>${e([s.stationType,s.equipmentType].filter(Boolean).join(' · ')||'미제공')}</dd><dt>결제 방법</dt><dd>${e(s.payment||'미제공')}</dd><dt>충전소 전화</dt><dd>${phone?`<a href="tel:${e(phone)}">${e(s.phone)}</a>`:'미제공'}</dd><dt>설비 원천 갱신</dt><dd>${formatTime(s.upstreamCheckedAt)}${s.upstreamCheckedAt?' KST':''}</dd><dt>운영상태 변경</dt><dd>${formatTime(s.operationChangedAt)}${s.operationChangedAt?' KST':''}</dd><dt>수집 확인</dt><dd>${formatTime(s.observedAt)} KST</dd></dl>${s.notice?`<p class="notice">${e(s.notice)}</p>`:''}<details class="hours"><summary>요일별 운영시간</summary><table><tbody>${hours}</tbody></table></details><div class="detail-actions"><a class="primary" href="${e(naverNav)}" target="_blank" rel="noopener noreferrer">네이버 길찾기 ↗</a><a href="${e(kakaoSearch)}" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a><button data-action="share">공유</button></div><p class="micro">출처: <a href="https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1" target="_blank" rel="noopener noreferrer">한국석유관리원 하잉 ↗</a><br>상태·대기대수는 수집 시점의 원천 표기이며 현장 상황과 다를 수 있습니다. 대기시간·완충 가능 대수는 추정하지 않습니다.</p></div>`;
+  $('detail-content').innerHTML=`<div class="detail-head"><button class="detail-close" data-action="close" aria-label="상세정보 닫기">×</button><span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="detail-price"><span class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원 / kg</small>':''}</span></div><p class="micro">가격 조회 ${formatTime(s.priceObservedAt)} KST · 현장 판매가격과 다를 수 있습니다.</p></div><div class="detail-content">${!status.fresh?`<div class="notice">수집이 지연되어 현재 상태는 확인이 필요합니다. 마지막 수집 상태: ${e(status.previousLabel)}. 방문 전 공식 정보나 전화로 확인해 주세요.</div>`:''}<dl><dt>이용 차종</dt><dd>${e(s.vehicleLabel)}${s.vehicles.length===1&&s.vehicles[0]==='bus'?'<br><strong>승용차 충전 불가 · 버스 전용</strong>':''}</dd><dt>상태 출처</dt><dd id="direct-status" role="status">${directNote(s)}</dd><dt>대기 현황</dt><dd>${e(queue)}${waitingBreakdown}</dd><dt>오늘 운영</dt><dd>${e(todayHours(s))}<br><small>정기시간표 기준 · 공휴일·임시 변경은 공식 정보 확인</small></dd><dt>휴게 시간</dt><dd>${s.breakTime?.start&&s.breakTime?.end?`${e(s.breakTime.start)}–${e(s.breakTime.end)}`:'미제공'}</dd><dt>설비 표기</dt><dd>${e(s.pressureLabel)}<br><small>차량 충전압력과 동일하다고 단정할 수 없습니다.</small></dd><dt>시설 유형</dt><dd>${e([s.stationType,s.equipmentType].filter(Boolean).join(' · ')||'미제공')}</dd><dt>결제 방법</dt><dd>${e(s.payment||'미제공')}</dd><dt>충전소 전화</dt><dd>${phone?`<a href="tel:${e(phone)}">${e(s.phone)}</a>`:'미제공'}</dd><dt>설비 원천 갱신</dt><dd>${formatTime(s.upstreamCheckedAt)}${s.upstreamCheckedAt?' KST':''}</dd><dt>운영상태 변경</dt><dd>${formatTime(s.operationChangedAt)}${s.operationChangedAt?' KST':''}</dd><dt>수집 확인</dt><dd>${formatTime(s.observedAt)} KST</dd></dl>${s.notice?`<p class="notice">${e(s.notice)}</p>`:''}<details class="hours"><summary>요일별 운영시간</summary><table><tbody>${hours}</tbody></table></details><div class="detail-actions"><a class="primary" href="${e(naverNav)}" target="_blank" rel="noopener noreferrer">네이버 길찾기 ↗</a><a href="${e(kakaoSearch)}" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a><button data-action="share">공유</button></div><p class="micro">출처: <a href="https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1" target="_blank" rel="noopener noreferrer">한국석유관리원 하잉 ↗</a><br>상태·대기대수는 수집 시점의 원천 표기이며 현장 상황과 다를 수 있습니다. 대기시간·완충 가능 대수는 추정하지 않습니다.</p></div>`;
   $('detail-content').append(detailAdHost);detailAd.update(true);
 }
 function selectStation(id,{focus=true,scroll=true}={}){
   const s=state.stations.find(row=>row.id===id);if(!s)return;
   focusBeforeDetail=document.activeElement;
-  state.selected=id;$('detail').hidden=false;detail(s);render();
+  state.selected=id;$('detail').hidden=false;detail(s);render();void updateSelected();
   const focusMap=()=>{if(focus)state.map?.focus(s,{zoom:Math.max(12,state.map.getZoom())});};
   if(mobileMapFocus?.isMobile()){mobileMapFocus.enterDetail();mobileMapFocus.afterLayout(focusMap);}else focusMap();
   if(scroll&&!mobileMapFocus?.isActive())$('list').querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({block:'nearest'});
@@ -162,7 +209,7 @@ async function refresh({initial=false}={}){
       const stamp=Date.parse(data.manifest.generatedAt);
       if(!Number.isFinite(stamp)||stamp>Date.now()+120000||stamp<Date.parse(state.manifest?.generatedAt))
         throw new Error('수집 시각을 확인할 수 없어 이전 자료를 유지합니다.');
-      Object.assign(state,{stations:data.stations,manifest:data.manifest,collection:data.collection});
+      Object.assign(state,{stations:data.stations.map(applyDirect),manifest:data.manifest,collection:data.collection});
       render();
       if(state.selected){const selected=state.stations.find(s=>s.id===state.selected);if(selected)detail(selected);else closeDetail();}
       if(data.collection?.outcome==='failure')toast('최근 수집이 실패해 마지막 정상 데이터를 표시합니다. 수집현황을 확인해 주세요.');
@@ -179,7 +226,7 @@ $('keyword').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer
 for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:['region','vehicle'].includes(id)});});
 $('more-filters').addEventListener('click',()=>{const expanded=$('more-filters').getAttribute('aria-expanded')==='true';$('more-filters').setAttribute('aria-expanded',String(!expanded));$('extra-filters').hidden=expanded;state.map?.resize();});
 $('reset').addEventListener('click',()=>nation({reset:true}));$('nation').addEventListener('click',()=>{filters.region='';$('region').value='';nation();});
-$('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>refresh());
+$('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>{void refresh();void updateSelected();});
 $('map-type-toggle').addEventListener('click',()=>{if(!state.map?.supportsMapType?.())return;const next=state.map.getMapType?.()==='satellite'?'normal':'satellite';if(state.map.setMapType?.(next)){const satellite=next==='satellite';$('map-type-toggle').setAttribute('aria-pressed',String(satellite));$('map-type-toggle').textContent=satellite?'일반 지도':'위성 지도';}});
 $('mobile-map-layer').addEventListener('click',()=>$('map-type-toggle').click());
 $('mobile-map-restore').addEventListener('click',()=>mobileMapFocus?.exit({restoreFocus:false}));
@@ -249,7 +296,8 @@ try{
   else if(!shared){if(filters.region||filters.keyword)search({move:true});else nation();}
   if(!shared&&!sharedView)await initializeLocation();
 }catch(error){toast('지도 연결을 확인하지 못했습니다. 충전소 목록과 검색은 계속 이용할 수 있습니다.');}
-setInterval(()=>{if(document.hidden)return;render();if(state.selected){const s=state.stations.find(row=>row.id===state.selected);if(s)detail(s);}},60000);
+document.addEventListener('visibilitychange',updateSelected);
+setInterval(()=>{if(document.hidden)return;void updateSelected();render();if(state.selected){const s=state.stations.find(row=>row.id===state.selected);if(s)detail(s);}},60000);
 let lastCheck=Date.now();
 function checkVisible(){
   if(document.hidden||refreshTask||Date.now()-lastCheck<60000)return;
