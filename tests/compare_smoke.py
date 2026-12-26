@@ -85,6 +85,7 @@ with sync_playwright() as playwright:
         page.locator('.hn-header button:visible,.hn-bottomnav button:visible').filter(has_text='관심 충전소').first.click()
         expect(page.locator('.hn-care-actions')).to_be_visible()
         expect(page.locator('.hn-order-handle').first).to_be_visible()
+        assert page.locator('.station-card').first.evaluate('''el=>{const r=el.querySelector(".hn-service-rank").getBoundingClientRect(), t=document.createRange();t.selectNodeContents(el.querySelector("h2"));return t.getBoundingClientRect().left>=r.right}''')
         page.screenshot(path=f"review-{width}-saved.png")
         page.reload()
         expect(page.locator(".station-views [data-open]")).to_have_text("비교함 1")

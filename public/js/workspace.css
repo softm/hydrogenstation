@@ -139,3 +139,5 @@ body:has(.service-ui[data-mode=list]) #hannun-pwa-install{display:none!important
  .service-ui[data-mode=list] .service-controls :is(.map-legend,.power-legend,.status-legend){display:none}
  .service-ui[data-workspace=saved] .hn-panel .hn-care-actions{order:20}
 }
+/* The compact view hides the status row. Reserve its rank space on the name. */
+.service-ui[data-view=compact] .hn-list .station-card .select-station h2{padding-inline:30px 70px;min-height:25px;line-height:1.35;overflow-wrap:anywhere}
