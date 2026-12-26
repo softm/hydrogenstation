@@ -1,3 +1,4 @@
+import {toggleCollectionId} from '../vendor/hannun-map/comparison-workspace.mjs';
 import {mountWorkspace} from './workspace.js';
 let workspace;
 import {mountStationComparison} from './station-comparison.js';
@@ -59,7 +60,7 @@ const comparison=mountStationComparison({
 function card(s){
   const status=statusOf(s), km=state.origin?distanceKm(state.origin,s):null, rank=state.priceRanks.get(String(s.id))||null;
   const queue=status.queue!==null?`대기 ${status.queue}대`:'대기 미확인';
-  return `<article class="station-card${state.selected===s.id?' selected':''}${rank?' top-price-card':''}" data-id="${e(s.id)}"><button class="select-station" type="button" data-select="${e(s.id)}" aria-label="${e(s.name)} 상세정보" aria-pressed="${state.selected===s.id}"><div class="card-status">${rank?`<span class="top-price-rank">최저가 ${rank}위</span>`:''}<span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><span>${e(s.vehicleLabel)}</span><span class="distance">${km!==null?`${km.toFixed(1)} km`:e(s.region)}</span></div><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="card-bottom"><div class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원/kg</small>':''}</div><div class="card-facts">${e(queue)} · ${e(s.pressureLabel)}<br>${e(todayHours(s))}</div></div></button>${comparison.button(s,e)}<button class="favorite-btn" type="button" data-favorite="${e(s.id)}" aria-label="${e(s.name)} 관심 충전소" aria-pressed="${favorites.has(s.id)}">${favorites.has(s.id)?'★':'☆'}</button></article>`;
+  return `<article class="station-card${state.selected===s.id?' selected':''}${rank?' top-price-card':''}" data-id="${e(s.id)}"><button class="select-station" type="button" data-select="${e(s.id)}" aria-label="${e(s.name)} 상세정보" aria-pressed="${state.selected===s.id}"><div class="card-status">${rank?`<span class="top-price-rank">최저가 ${rank}위</span>`:''}<span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><span>${e(s.vehicleLabel)}</span><span class="distance">${km!==null?`${km.toFixed(1)} km`:e(s.region)}</span></div><h2>${e(s.name)}</h2><p class="address">${e(s.address||'주소 미제공')}</p><div class="card-bottom"><div class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원/kg</small>':''}</div><div class="card-facts">${e(queue)} · ${e(s.pressureLabel)}<br>${e(todayHours(s))}</div></div></button>${comparison.button(s,e)}<button class="favorite-btn" type="button" data-favorite="${e(s.id)}" aria-label="${e(s.name)} 즐겨찾기" aria-pressed="${favorites.has(s.id)}"></button></article>`;
 }
 function summaries(){return new Map(state.stations.map(s=>{const summary=statusOf(s);return [s.id,{tone:summary.tone,label:summary.label,price:s.pricePerKg,topRank:state.priceRanks.get(String(s.id))||null}];}));}
 
@@ -270,7 +271,7 @@ $('view-toggle').addEventListener('click',()=>{
   const expanded=document.body.classList.toggle('list-expanded');$('view-toggle').setAttribute('aria-pressed',String(expanded));$('view-toggle').textContent=expanded?'지도 크게':'목록 크게';setTimeout(()=>state.map?.resize(),50);
 });
 $('list').addEventListener('click',event=>{
-  const favorite=event.target.closest('[data-favorite]');if(favorite){const id=favorite.dataset.favorite;favorites.has(id)?favorites.delete(id):favorites.add(id);saveFavorites();render();return;}
+  const favorite=event.target.closest('[data-favorite]');if(favorite){const id=favorite.dataset.favorite;toggleCollectionId(favorites,id);saveFavorites();render();return;}
   const selected=event.target.closest('[data-select]');if(selected&&!selected.classList.contains('hn-row')){selectStation(selected.dataset.select);return;}
   const action=event.target.closest('[data-action]')?.dataset.action;if(action==='nation')nation({reset:true});if(action==='retry')refresh();
 });
