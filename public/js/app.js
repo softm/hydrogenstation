@@ -293,6 +293,7 @@ let savedKind='favorites';
 const stationRecord=s=>({id:String(s.id),name:s.name,address:s.address||'',point:{lat:s.lat,lng:s.lng},
   pressure:s.pressureLabel,vehicle:s.vehicleLabel,summary:s.pricePerKg>0?priceText(s)+'원/kg':'가격 미확인'});
 const care={
+  layout:true,quick:true,cardParts:{title:'.select-station h2',subtitle:'.address',facts:'.card-bottom',secondary:'.card-facts'},
   record:stationRecord,count:()=>state.rows.length,
   metrics:rows=>[['영업 확인',rows.filter(s=>statusOf(s).tone==='available').length+'곳'],['가격 확인',rows.filter(hasPrice).length+'곳']],
   compared:()=>comparison.compared().map(stationRecord),
