@@ -1,3 +1,6 @@
+import {openLinkActions} from '../vendor/hannun-map/link-actions.mjs';
+import {connectLists} from './public-lists.mjs';
+let publicLists;
 import {createComparisonView,toggleCollectionId} from '../vendor/hannun-map/comparison-workspace.mjs';
 import {mountWorkspace} from './workspace.js';
 let workspace;
@@ -96,6 +99,7 @@ function render({preserveScroll=true}={}){
     $('list').innerHTML='<div class="empty"><div class="empty-symbol">H₂</div><h2>조건에 맞는 충전소가 없어요</h2><p>지도를 넓히거나 검색 조건을 바꿔 보세요.\n상태가 오래된 곳은 ‘영업 확인’에서 제외됩니다.</p><button data-action="nation">전국 충전소 보기</button></div>';
   }
   if(workspace)workspace.scroller.scrollTop=preserveScroll?top:0;
+  publicLists?.update(state.rows);
   workspace?.sync(state.rows,state.selected);
   state.map?.setStations(state.rows,{selectedId:state.selected,summaries:summaries()});
   const delayed=state.manifest&&ageSeconds(state.manifest.generatedAt)>(state.manifest.freshnessThresholdSeconds||900);
@@ -263,7 +267,7 @@ $('mobile-map-restore').addEventListener('click',()=>workspace.ui.setMode('map')
 $('mobile-map-share').addEventListener('click',async()=>{
   const station=state.stations.find(s=>s.id===state.selected);
   const url=viewUrl(station);
-  try{if(navigator.share)await navigator.share({title:station?station.name+' · 수소한눈':'수소한눈 지도',url});else{await navigator.clipboard.writeText(url);toast('현재 지도 링크를 복사했습니다.');}}catch(error){if(error.name!=='AbortError')toast('주소창의 링크를 복사해 공유해 주세요.');}
+  openLinkActions(document,{title:station?station.name+' · 수소한눈':'수소한눈 지도',url});
 });
 $('search-area').addEventListener('click',()=>{state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});if(!state.rows.length)toast('현재 지도 안에 표시할 충전소가 없습니다.');});
 $('auto-search').addEventListener('change',()=>{if($('auto-search').checked){state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});}});
@@ -281,7 +285,7 @@ $('detail').addEventListener('click',async event=>{
   if(action==='close')closeDetail({restoreFocus:true});
   if(action==='share'){
     const station=state.stations.find(s=>s.id===state.selected);if(!station)return;
-    try{if(navigator.share)await navigator.share({title:station.name+' · 수소충전소',url:viewUrl(station)});else{await navigator.clipboard.writeText(viewUrl(station));toast('충전소 링크를 복사했습니다.');}}catch(error){if(error.name!=='AbortError')toast('주소창의 링크를 복사해 공유해 주세요.');}
+    openLinkActions(document,{title:station.name+' · 수소충전소',url:viewUrl(station)});
   }
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('detail').hidden)closeDetail({restoreFocus:true});});
@@ -348,8 +352,10 @@ workspace=mountWorkspace({
   footer:document.querySelector('.sidebar-footer'),
   compare:()=>document.querySelector('.station-views [data-open]').click()
 });
+publicLists=connectLists({root:workspace.ui.root,site:'hydrogenstation',title:'수소한눈',compared:care.compared,details:selectStation});
 comparison.mountOverlay(workspace.ui.root);
 await refresh({initial:true});
+publicLists.receive(state.stations);
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
     state.bounds=bounds;
