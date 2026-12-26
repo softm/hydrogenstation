@@ -77,7 +77,8 @@ function render({preserveScroll=true}={}){
   summaryView.update(active);
   workspace?.ui.setExtraConditionsActive(Boolean(active.length>0));
   const top=workspace?.scroller.scrollTop||0;
-  state.rows=queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
+  const savedIds=savedKind==='compared'?new Set(comparison.ids):favorites;
+  state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
   state.priceRanks=topPriceRanks(state.rows);
   $('result-count').textContent=state.rows.length.toLocaleString('ko-KR');
   if($('focus-list-count'))$('focus-list-count').textContent=state.rows.length.toLocaleString('ko-KR');
@@ -288,7 +289,20 @@ controlsBox.className='service-controls';
 document.querySelector('.sidebar').append(controlsBox);
 for(const node of document.querySelectorAll('.search-panel,.search-controls,.results-heading,#resultNotice,.list-meta,.map-topbar,.map-top,.map-search,.power-legend,.map-legend'))controlsBox.append(node);
 controlsBox.querySelector('form').classList.add('search-form-hidden');
+let savedKind='favorites';
+const stationRecord=s=>({id:String(s.id),name:s.name,address:s.address||'',point:{lat:s.lat,lng:s.lng},
+  pressure:s.pressureLabel,vehicle:s.vehicleLabel,summary:s.pricePerKg>0?priceText(s)+'원/kg':'가격 미확인'});
+const care={
+  record:stationRecord,count:()=>state.rows.length,
+  metrics:rows=>[['영업 확인',rows.filter(s=>statusOf(s).tone==='available').length+'곳'],['가격 확인',rows.filter(hasPrice).length+'곳']],
+  compared:()=>comparison.compared().map(stationRecord),
+  favoriteCount:()=>favorites.size,savedKind:()=>savedKind,
+  switchSaved:kind=>{savedKind=kind;render()},
+  fields:[{label:'충전 압력',value:r=>r.pressure},{label:'차량',value:r=>r.vehicle}]
+};
+$('list').addEventListener('comparisonchange',()=>render());
 workspace=mountWorkspace({
+  care,
   extraMenu:[{label:'전기차 충전소',icon:'external',run:()=>document.querySelector('.topbar .sibling')?.click()}],
   findLabel:'충전소찾기',compareSelector:'[data-station-compare]',favoriteSelector:'.card-save,[data-favorite]',
   shortcuts:[['지역','locate','#region'],['차종','filter','#vehicle'],['정렬','list','#sort']],
@@ -313,7 +327,7 @@ workspace=mountWorkspace({
     },share:()=>$('mobile-map-share').click()},
   refresh:()=>refresh(),
   onScrollSelect:id=>state.map?.setStations(state.rows,{selectedId:id,summaries:summaries()}),
-  workspace:next=>{filters.favorite=next==='saved';$('favorites-only').checked=filters.favorite;render({preserveScroll:false})},
+  workspace:next=>{if(next==='saved')savedKind=comparison.ids.length?'compared':'favorites';render({preserveScroll:false})},
   viewChanged:mode=>{$('list').dataset.density=mode==='compact'?'simple':mode},
   menu:[{label:'전국 보기',icon:'fit',run:()=>$('nation').click()},
     {label:'다시 불러오기',icon:'refresh',run:()=>refresh()},
