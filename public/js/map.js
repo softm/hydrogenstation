@@ -566,9 +566,10 @@ export async function createMap({ container, config = {}, onSelect = () => {}, o
     supportsMapType() { return Boolean(engine?.supportsMapType?.()); },
     getMapType() { return engine?.getMapType?.() || 'normal'; },
     setMapType(type) { const changed = engine?.setMapType?.(type) || false; if (changed) { requestedView = { point: engine.getCenter(), zoom: engine.getZoom() }; draw(); queueLabels(); } return changed; },
-    setCenter(point, zoom) {
+    setCenter(point, zoom, { preserveResults = false } = {}) {
       if (!isCoordinate(point) || destroyed) return false;
       userChange('programmatic');
+      if (preserveResults) gate.preserve();
       requestedView = { point: { lat: point.lat, lng: point.lng }, zoom: Math.max(5, Math.min(19, Number.isFinite(zoom) ? zoom : engine?.getZoom() || 14)) };
       engine?.setView(requestedView.point, requestedView.zoom);
       settled();
