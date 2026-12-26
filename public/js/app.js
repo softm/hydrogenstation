@@ -1,4 +1,4 @@
-import {toggleCollectionId} from '../vendor/hannun-map/comparison-workspace.mjs';
+import {createComparisonView,toggleCollectionId} from '../vendor/hannun-map/comparison-workspace.mjs';
 import {mountWorkspace} from './workspace.js';
 let workspace;
 import {mountStationComparison} from './station-comparison.js';
@@ -78,7 +78,8 @@ function render({preserveScroll=true}={}){
   summaryView.update(active);
   workspace?.ui.setExtraConditionsActive(Boolean(active.length>0));
   const top=workspace?.scroller.scrollTop||0;
-  const savedIds=savedKind==='compared'?new Set(comparison.ids):favorites;
+  const shownIds=cardView.update(comparison.ids,workspace?.ui.root.dataset.workspace==='saved'&&savedKind==='compared');
+  const savedIds=savedKind==='compared'?new Set(shownIds):favorites;
   state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
   state.priceRanks=topPriceRanks(state.rows);
   $('result-count').textContent=state.rows.length.toLocaleString('ko-KR');
@@ -290,6 +291,7 @@ controlsBox.className='service-controls';
 document.querySelector('.sidebar').append(controlsBox);
 for(const node of document.querySelectorAll('.search-panel,.search-controls,.results-heading,#resultNotice,.list-meta,.map-topbar,.map-top,.map-search,.power-legend,.map-legend'))controlsBox.append(node);
 controlsBox.querySelector('form').classList.add('search-form-hidden');
+const cardView=createComparisonView();
 let savedKind='favorites';
 const stationRecord=s=>({id:String(s.id),name:s.name,address:s.address||'',point:{lat:s.lat,lng:s.lng},
   pressure:s.pressureLabel,vehicle:s.vehicleLabel,summary:s.pricePerKg>0?priceText(s)+'원/kg':'가격 미확인'});
