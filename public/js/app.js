@@ -294,6 +294,13 @@ let savedKind='favorites';
 const stationRecord=s=>({id:String(s.id),name:s.name,address:s.address||'',point:{lat:s.lat,lng:s.lng},
   pressure:s.pressureLabel,vehicle:s.vehicleLabel,summary:s.pricePerKg>0?priceText(s)+'원/kg':'가격 미확인'});
 const care={
+  savedOpener:'.select-station',savedCard:s=>{
+    const status=statusOf(s),rank=state.priceRanks.get(String(s.id))
+    return {name:s.name,address:s.address,
+      metrics:[['충전 요금',hasPrice(s)?priceText(s)+'원/kg':priceText(s)],['대기 차량',status.queue===null?null:status.queue+'대'],
+        ['충전 압력',s.pressureLabel],['오늘 운영',todayHours(s)]],
+      tags:[status.label,s.vehicleLabel,rank&&'최저가 '+rank+'위',state.origin?distanceKm(state.origin,s).toFixed(1)+' km':s.region]}
+  },
   layout:true,collectionMenu:true,quick:true,cardParts:{title:'.select-station h2',subtitle:'.address',facts:'.card-bottom',secondary:'.card-facts'},
   record:stationRecord,count:()=>state.rows.length,
   metrics:rows=>[['영업 확인',rows.filter(s=>statusOf(s).tone==='available').length+'곳'],['가격 확인',rows.filter(hasPrice).length+'곳']],
