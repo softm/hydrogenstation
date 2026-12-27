@@ -243,6 +243,13 @@ function closeDetail({restoreFocus=false,leaveMap=false}={}){
 const resultFit=createResultFit($('map'),({center,zoom})=>{
   state.map?.setCenter(center,zoom,{preserveResults:true});
 },{minZoom:5});
+function searchVisibleArea(bounds){
+  if(workspace?.ui.root.dataset.workspace==='saved')return;
+  resultFit.cancel();
+  state.bounds=bounds;filters.viewport=true;
+  state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
+  render({preserveScroll:false});
+}
 function nation({reset=false}={}){
   state.map?.cancelAreaSearch?.();
   resultFit.cancel();
@@ -388,7 +395,7 @@ workspace=mountWorkspace({
     fit:()=>$('nation').click(),
     plus:()=>document.querySelector('[data-map-zoom="1"]')?.click(),
     minus:()=>document.querySelector('[data-map-zoom="-1"]')?.click(),
-    locate:()=>$('locate').click(),research:false,layers:api=>{
+    locate:()=>$('locate').click(),research:()=>{const b=state.map?.getBounds();if(b){state.map.cancelAreaSearch();searchVisibleArea(b)}},layers:api=>{
       $('map-type-toggle').click();
       api.root.querySelector('[data-action=layers]').setAttribute('aria-pressed',String(state.map?.getMapType?.()==='satellite'));
     },share:()=>$('mobile-map-share').click()},
@@ -411,12 +418,7 @@ publicLists.receive(state.stations);
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
     if(workspace?.ui.root.dataset.workspace==='saved')return;
-    if(context?.source==='user'){
-      resultFit.cancel();
-      state.bounds=bounds;filters.viewport=true;
-      state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
-      render({preserveScroll:false});return;
-    }
+    if(context?.source==='user')return searchVisibleArea(bounds);
     if(state.origin&&filters.viewport&&context?.source==='programmatic'){
       state.bounds=bounds;render({preserveScroll:false});return;
     }
