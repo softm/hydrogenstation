@@ -1,3 +1,4 @@
+import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
 import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
 import {createResultFit} from '../vendor/hannun-map/explore.mjs';
 import {openLinkActions} from '../vendor/hannun-map/link-actions.mjs';
@@ -270,9 +271,29 @@ function search({move=false,fit=move}={}){
   render({preserveScroll:false});
   if(fit && workspace?.ui.root.dataset.workspace!=='saved')resultFit.request(state.rows);
 }
+let regionView, lastLocationError;
+function bindRegionView(){
+  regionView=createRegionFallback({
+    host:$('map'),site:'hydrogenstation',
+    read:()=>({...state.map.getCenter(),zoom:state.map.getZoom()}),
+    enabled:()=>workspace?.ui.root.dataset.workspace!=='saved',
+    retry:()=>locate(),help:()=>showLocationHelp(lastLocationError,{retry:()=>locate()}),
+    move(p){
+      resultFit.cancel();state.origin=null;
+      state.map.setCenter({lat:p.lat,lng:p.lng},p.zoom);
+      $('location-status').textContent=p.label;
+      requestAnimationFrame(()=>searchVisibleArea(state.map.getBounds()));
+    }
+  });
+}
 async function locate({quiet=false}={}){
+  const attempt=regionView?.begin();
+  const recover=error=>{
+    lastLocationError=error;
+    if(!quiet||(!filters.region&&!filters.keyword&&!state.selected))regionView?.restore(attempt);
+  };
   resultFit.cancel();
-  if(!navigator.geolocation){$('location-status').textContent='위치 기능을 지원하지 않는 브라우저';if(!quiet)showLocationHelp({reason:'unsupported'},{retry:()=>locate()});return false;}
+  if(!navigator.geolocation){$('location-status').textContent='위치 기능을 지원하지 않는 브라우저';recover({reason:'unsupported'});return false;}
   $('location-status').textContent='현재 위치와 위치 권한 확인 중';
   $('locate').disabled=true;$('locate').textContent='위치 확인 중…';
   return new Promise(resolve=>navigator.geolocation.getCurrentPosition(position=>{
@@ -280,7 +301,7 @@ async function locate({quiet=false}={}){
     filters.viewport=true;filters.region='';$('region').value='';filters.sort='distance';$('sort').value='distance';
     state.map?.locate(state.origin);state.map?.setCenter(state.origin,matchMedia('(max-width:1000px)').matches?13:12);render({preserveScroll:false});
     $('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent='위치 권한 허용됨, 현재 위치 기준 표시';resolve(true);
-  },error=>{$('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent=error.code===1?'위치 권한 거부됨':'현재 위치 확인 실패';if(!quiet)showLocationHelp(error,{retry:()=>locate()});resolve(false);},{enableHighAccuracy:false,timeout:10000,maximumAge:60000}));
+  },error=>{$('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent=error.code===1?'위치 권한 거부됨':'현재 위치 확인 실패';recover(error);resolve(false);},{enableHighAccuracy:false,timeout:10000,maximumAge:60000}));
 }
 
 async function initializeLocation(){
@@ -428,6 +449,7 @@ try{
   $('map-type-toggle').hidden=!state.map?.supportsMapType?.();
   $('mobile-map-layer').hidden=!state.map?.supportsMapType?.();
 
+  bindRegionView();
   const shared=params.get('station');
   if(shared){const s=state.stations.find(row=>row.id===shared);if(s){filters.vehicle='';$('vehicle').value='';selectStation(shared,{scroll:false,focus:!sharedView});}else toast('공유된 충전소를 현재 수집 목록에서 찾지 못했습니다.');}
   if(sharedView)state.map.setCenter(sharedView.center,sharedView.zoom);
