@@ -244,6 +244,7 @@ const resultFit=createResultFit($('map'),({center,zoom})=>{
   state.map?.setCenter(center,zoom,{preserveResults:true});
 },{minZoom:5});
 function nation({reset=false}={}){
+  state.map?.cancelAreaSearch?.();
   resultFit.cancel();
   if(reset){filters.keyword='';filters.region='';filters.pressure='';filters.maxPrice='';filters.open=false;filters.favorite=false;filters.vehicle='car';$('keyword').value='';$('region').value='';$('vehicle').value='car';$('pressure').value='';$('max-price').value='';$('open-only').checked=false;$('favorites-only').checked=false;}
   filters.viewport=false;state.bounds=null;
@@ -257,7 +258,7 @@ function nation({reset=false}={}){
 function search({move=false,fit=move}={}){
   filters.keyword=$('keyword').value;filters.region=$('region').value;filters.vehicle=$('vehicle').value;
   filters.pressure=$('pressure').value;filters.maxPrice=$('max-price').value;filters.open=$('open-only').checked;filters.favorite=$('favorites-only').checked;filters.sort=$('sort').value;
-  if(move){filters.viewport=false;state.bounds=null;}
+  if(fit){state.map?.cancelAreaSearch?.();filters.viewport=false;state.bounds=null;}
   render({preserveScroll:false});
   if(fit && workspace?.ui.root.dataset.workspace!=='saved')resultFit.request(state.rows);
 }
@@ -316,8 +317,6 @@ $('mobile-map-share').addEventListener('click',async()=>{
   const url=viewUrl(station);
   openLinkActions(document,{title:station?station.name+' · 수소한눈':'수소한눈 지도',url});
 });
-$('search-area').addEventListener('click',()=>{state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});if(!state.rows.length)toast('현재 지도 안에 표시할 충전소가 없습니다.');});
-$('auto-search').addEventListener('change',()=>{if($('auto-search').checked){state.bounds=state.map?.getBounds();filters.viewport=true;render({preserveScroll:false});}});
 $('view-toggle').addEventListener('click',()=>{
   if(workspace){workspace.ui.setMode('list');return;}
   const expanded=document.body.classList.toggle('list-expanded');$('view-toggle').setAttribute('aria-pressed',String(expanded));$('view-toggle').textContent=expanded?'지도 크게':'목록 크게';setTimeout(()=>state.map?.resize(),50);
@@ -389,7 +388,7 @@ workspace=mountWorkspace({
     fit:()=>$('nation').click(),
     plus:()=>document.querySelector('[data-map-zoom="1"]')?.click(),
     minus:()=>document.querySelector('[data-map-zoom="-1"]')?.click(),
-    locate:()=>$('locate').click(),research:()=>$('search-area').click(),layers:api=>{
+    locate:()=>$('locate').click(),research:false,layers:api=>{
       $('map-type-toggle').click();
       api.root.querySelector('[data-action=layers]').setAttribute('aria-pressed',String(state.map?.getMapType?.()==='satellite'));
     },share:()=>$('mobile-map-share').click()},
@@ -411,8 +410,16 @@ await refresh({initial:true});
 publicLists.receive(state.stations);
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
-    state.bounds=bounds;
-    if($('auto-search').checked){filters.viewport=true;if(context?.source==='user'){state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;}render({preserveScroll:false});}
+    if(workspace?.ui.root.dataset.workspace==='saved')return;
+    if(context?.source==='user'){
+      resultFit.cancel();
+      state.bounds=bounds;filters.viewport=true;
+      state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
+      render({preserveScroll:false});return;
+    }
+    if(state.origin&&filters.viewport&&context?.source==='programmatic'){
+      state.bounds=bounds;render({preserveScroll:false});return;
+    }
     if(!state.origin&&filters.sort==='distance')render();
   },onError:error=>toast(error.message)});
   $('map-type-toggle').hidden=!state.map?.supportsMapType?.();
