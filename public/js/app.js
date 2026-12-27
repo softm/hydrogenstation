@@ -1,3 +1,4 @@
+import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
 import {createResultFit} from '../vendor/hannun-map/explore.mjs';
 import {openLinkActions} from '../vendor/hannun-map/link-actions.mjs';
 import {connectLists} from './public-lists.mjs';
@@ -271,7 +272,7 @@ function search({move=false,fit=move}={}){
 }
 async function locate({quiet=false}={}){
   resultFit.cancel();
-  if(!navigator.geolocation){$('location-status').textContent='위치 기능을 지원하지 않는 브라우저';if(!quiet)toast('이 브라우저에서 위치 기능을 사용할 수 없습니다. 지역을 선택해 주세요.');return false;}
+  if(!navigator.geolocation){$('location-status').textContent='위치 기능을 지원하지 않는 브라우저';if(!quiet)showLocationHelp({reason:'unsupported'},{retry:()=>locate()});return false;}
   $('location-status').textContent='현재 위치와 위치 권한 확인 중';
   $('locate').disabled=true;$('locate').textContent='위치 확인 중…';
   return new Promise(resolve=>navigator.geolocation.getCurrentPosition(position=>{
@@ -279,15 +280,15 @@ async function locate({quiet=false}={}){
     filters.viewport=true;filters.region='';$('region').value='';filters.sort='distance';$('sort').value='distance';
     state.map?.locate(state.origin);state.map?.setCenter(state.origin,matchMedia('(max-width:1000px)').matches?13:12);render({preserveScroll:false});
     $('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent='위치 권한 허용됨, 현재 위치 기준 표시';resolve(true);
-  },error=>{$('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent=error.code===1?'위치 권한 거부됨':'현재 위치 확인 실패';if(!quiet)toast(error.code===1?'현재 위치로 시작하려면 브라우저 설정에서 위치 권한을 허용해 주세요.':'현재 위치를 확인하지 못했습니다. 위치 서비스를 켜거나 지역을 선택해 주세요.');resolve(false);},{enableHighAccuracy:false,timeout:10000,maximumAge:60000}));
+  },error=>{$('locate').disabled=false;$('locate').textContent='◎ 내 위치';$('location-status').textContent=error.code===1?'위치 권한 거부됨':'현재 위치 확인 실패';if(!quiet)showLocationHelp(error,{retry:()=>locate()});resolve(false);},{enableHighAccuracy:false,timeout:10000,maximumAge:60000}));
 }
 
 async function initializeLocation(){
-  if(!navigator.geolocation){await locate();return;}
+  if(!navigator.geolocation){await locate({quiet:true});return;}
   if(navigator.permissions){
     try{const permission=await navigator.permissions.query({name:'geolocation'});$('location-status').textContent=`위치 권한 ${permission.state==='granted'?'허용됨':permission.state==='denied'?'거부됨':'확인 필요'}`;permission.addEventListener?.('change',()=>{$('location-status').textContent=`위치 권한 ${permission.state==='granted'?'허용됨':permission.state==='denied'?'거부됨':'확인 필요'}`;});}catch{}
   }
-  await locate();
+  await locate({quiet:true});
 }
 async function refresh({initial=false}={}){
   if(refreshTask)return refreshTask;
