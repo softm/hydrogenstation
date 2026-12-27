@@ -181,3 +181,10 @@ body:has(.service-ui[data-mode=list]) #hannun-pwa-install{display:none!important
 .service-ui #detail-content details{border-block-start:1px solid #dbe9e5;margin:6px 0}
 .service-ui #detail-content summary{min-height:44px;padding:12px 0;cursor:pointer;color:#13574a;font-size:14px;font-weight:700}
 .service-ui #detail-content .detail-actions a{font-size:14px;min-height:44px}
+
+/* Shared active chips already reset the same set of station filters. */
+.service-ui[data-care-layout] .search-controls:has(.hn-active-filters:not([hidden]) .hn-reset-filters) #reset,
+.service-ui[data-care-layout][data-workspace=search] .list-meta :is(#result-count,#result-count+span){display:none!important}
+.service-ui[data-care-layout] .search-controls .filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px}
+.service-ui[data-care-layout] .search-controls .filter-row>label{min-width:0}
+.service-ui[data-care-layout] .search-controls .quick-filters{gap:6px;flex-wrap:wrap}
