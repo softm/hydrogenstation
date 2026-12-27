@@ -1,3 +1,4 @@
+import {createResultFit} from '../vendor/hannun-map/explore.mjs';
 import {openLinkActions} from '../vendor/hannun-map/link-actions.mjs';
 import {connectLists} from './public-lists.mjs';
 let publicLists;
@@ -75,7 +76,7 @@ function render({preserveScroll=true}={}){
     const control=$(id);
     active.push({label:label||control.selectedOptions?.[0]?.textContent||(key==='maxPrice'?filters[key]+'원/kg 이하':filters[key]),remove:()=>{
       if(label)control.checked=false;else control.value='';
-      search({move:key==='region'||key==='keyword'});
+      search({move:key==='region'||key==='keyword',fit:true});
     }});
   }
   summaryView.update(active);
@@ -223,6 +224,7 @@ function paintSelection(){
   state.map?.setStations(state.rows,{selectedId:active,summaries:summaries()});
 }
 function selectStation(id,{focus=true,scroll=true}={}){
+  if(focus)resultFit.cancel();
   const s=state.stations.find(row=>row.id===id);if(!s)return;
   focusBeforeDetail=document.activeElement;
   state.selected=id;workspace?.open(id);$('detail').hidden=false;detail(s);paintSelection();void updateSelected();
@@ -238,23 +240,29 @@ function closeDetail({restoreFocus=false,leaveMap=false}={}){
   const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(history.state,'',u);
   if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
 }
+const resultFit=createResultFit($('map'),({center,zoom})=>{
+  state.map?.setCenter(center,zoom,{preserveResults:true});
+},{minZoom:5});
 function nation({reset=false}={}){
+  resultFit.cancel();
   if(reset){filters.keyword='';filters.region='';filters.pressure='';filters.maxPrice='';filters.open=false;filters.favorite=false;filters.vehicle='car';$('keyword').value='';$('region').value='';$('vehicle').value='car';$('pressure').value='';$('max-price').value='';$('open-only').checked=false;$('favorites-only').checked=false;}
   filters.viewport=false;state.bounds=null;
   state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
+  if(reset){render({preserveScroll:false});resultFit.request(state.rows);return;}
   const view=fittedView(state.stations,$('map').clientWidth,$('map').clientHeight);
   const baseZoom=view?.zoom||6;
   const initialZoom=matchMedia('(max-width:1000px)').matches?Math.min(19,baseZoom+2):baseZoom;
   state.map?.setCenter(view?.center||{lat:36.1,lng:127.75},initialZoom);render({preserveScroll:false});
 }
-function search({move=false}={}){
+function search({move=false,fit=move}={}){
   filters.keyword=$('keyword').value;filters.region=$('region').value;filters.vehicle=$('vehicle').value;
   filters.pressure=$('pressure').value;filters.maxPrice=$('max-price').value;filters.open=$('open-only').checked;filters.favorite=$('favorites-only').checked;filters.sort=$('sort').value;
   if(move){filters.viewport=false;state.bounds=null;}
   render({preserveScroll:false});
-  if(move){const view=fittedView(state.rows,$('map').clientWidth,$('map').clientHeight);if(view)state.map?.setCenter(view.center,view.zoom);}
+  if(fit && workspace?.ui.root.dataset.workspace!=='saved')resultFit.request(state.rows);
 }
 async function locate({quiet=false}={}){
+  resultFit.cancel();
   if(!navigator.geolocation){$('location-status').textContent='위치 기능을 지원하지 않는 브라우저';if(!quiet)toast('이 브라우저에서 위치 기능을 사용할 수 없습니다. 지역을 선택해 주세요.');return false;}
   $('location-status').textContent='현재 위치와 위치 권한 확인 중';
   $('locate').disabled=true;$('locate').textContent='위치 확인 중…';
@@ -296,7 +304,7 @@ async function refresh({initial=false}={}){
 
 $('search-form').addEventListener('submit',event=>{event.preventDefault();clearTimeout(searchTimer);search({move:true});});
 $('keyword').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>search({move:true}),350);});
-for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:['region','vehicle'].includes(id)});});
+for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:['region','vehicle'].includes(id),fit:id!=='sort'});});
 $('more-filters').addEventListener('click',()=>{const expanded=$('more-filters').getAttribute('aria-expanded')==='true';$('more-filters').setAttribute('aria-expanded',String(!expanded));$('extra-filters').hidden=expanded;state.map?.resize();});
 $('reset').addEventListener('click',()=>nation({reset:true}));$('nation').addEventListener('click',()=>{filters.region='';$('region').value='';nation();});
 $('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>{void refresh();void updateSelected();});
