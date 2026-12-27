@@ -159,13 +159,15 @@ body:has(.service-ui[data-mode=list]) #hannun-pwa-install{display:none!important
 
 /* Keep visit information readable in both the side panel and bottom sheet. */
 .service-ui #detail-content{overflow-wrap:anywhere;line-height:1.55}
-.service-ui #detail-content .detail-head{padding:14px 16px;background:#eef8f5}
+.service-ui #detail-content .detail-head{padding:14px 16px;background:#eef8f5;border-radius:12px}
 .service-ui #detail-content .h2-current,.service-ui #detail-content .h2-location{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 10px}
 .service-ui #detail-content .status-tag{font-size:14px;white-space:normal}
 .service-ui #detail-content .detail-price{margin:0}
 .service-ui #detail-content .price{font-size:24px;font-variant-numeric:tabular-nums}
 .service-ui #detail-content .price small{font-size:13px}
-.service-ui #detail-content h2{font-size:18px;line-height:1.4;margin:8px 0 4px}
+.service-ui .hn-detail .hn-bar strong{white-space:normal;overflow-wrap:anywhere}
+.service-ui .hn-detail #detail-content .detail-head h2{display:none}
+.service-ui #detail-content .h2-location{margin-top:6px}
 .service-ui #detail-content .address{flex:1 1 150px;margin:0;font-size:14px;line-height:1.5;color:#345052}
 .service-ui #detail-content .h2-location button{border:1px solid #b6d6cc;border-radius:10px;background:white;color:#075644;min-height:44px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer}
 .service-ui #detail-content .detail-content{padding:12px 16px 18px}

@@ -55,6 +55,8 @@ with sync_playwright() as playwright:
         expect(pane).to_be_visible()
         page.screenshot(path=f"review-{width}-detail.png")
         assert pane.evaluate('el=>el.scrollWidth <= el.clientWidth + 1')
+        expect(page.locator('.hn-detail[open] .hn-bar strong')).not_to_be_empty()
+        expect(pane.locator('.detail-head h2')).not_to_be_visible()
         expect(pane.locator('.h2-current .price')).to_be_visible()
         expect(pane.locator('.h2-visit dt')).to_have_count(4)
         expect(pane.locator('#direct-status')).to_be_visible()
