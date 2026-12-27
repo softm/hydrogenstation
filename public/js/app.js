@@ -403,10 +403,10 @@ workspace=mountWorkspace({
   onScrollSelect:id=>state.map?.setStations(state.rows,{selectedId:id,summaries:summaries()}),
   workspace:()=>{render({preserveScroll:false})},
   viewChanged:mode=>{$('list').dataset.density=mode==='compact'?'simple':mode},
-  menu:[{label:'전국 보기',icon:'fit',run:()=>$('nation').click()},
+  menu:[
     {label:'다시 불러오기',icon:'refresh',run:()=>refresh()},
-    {label:'수집 현황',icon:'list',run:()=>location.assign('./data-status.html')},
-    {label:'개인정보 처리방침',icon:'list',run:()=>location.assign('./privacy.html')}],
+    {section:'help',label:'수집 현황',icon:'list',run:()=>location.assign('./data-status.html')},
+    {section:'help',label:'개인정보 처리방침',icon:'report',run:()=>location.assign('./privacy.html')}],
   filters:controlsBox,canvas:document.querySelector('.map-section'),rowSelector:'.station-card',
   footer:document.querySelector('.sidebar-footer'),
   compare:()=>document.querySelector('.station-views [data-open]').click()
