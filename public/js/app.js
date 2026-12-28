@@ -200,30 +200,33 @@ function detail(s){
   const focusAction=focused?.dataset.action;
   content.dataset.stationId=String(s.id);
   content.innerHTML=`
-    <div class="detail-head">
+    <div class="detail-head" data-hn-card>
       <button class="detail-close" data-action="close" aria-label="상세정보 닫기">×</button>
-      <div class="h2-current"><span class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><div class="detail-price"><span class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원 / kg</small>':''}</span></div></div>
+      <div class="h2-current"><span data-hn-badge class="status-tag ${status.tone}"><i class="dot ${status.tone}"></i>${e(status.label)}</span><div class="detail-price"><span class="price${hasPrice(s)?'':' missing'}">${e(priceText(s))}${hasPrice(s)?'<small>원 / kg</small>':''}</span></div></div>
       <h2>${e(s.name)}</h2>
       <div class="h2-location"><p class="address">${e(s.address||'주소 미제공')}</p>
         ${s.address?'<button type="button" data-action="copy-address">주소 복사</button>':''}</div>
-      <p class="micro">가격 조회 ${formatTime(s.priceObservedAt)} KST · 현장 판매가격과 다를 수 있습니다.</p>
+      <p class="micro">가격 조회 ${formatTime(s.priceObservedAt)} KST · 현장가 상이 가능</p>
     </div>
     <div class="detail-content">
-      ${!status.fresh?`<div class="notice">수집이 지연되어 현재 상태는 확인이 필요합니다. 마지막 수집 상태: ${e(status.previousLabel)}. 방문 전 공식 정보나 전화로 확인해 주세요.</div>`:''}
+      ${!status.fresh?`<div class="notice"><span data-hn-badge="caution">수집 지연 · 현재 상태 확인 필요</span> 마지막 수집 상태: ${e(status.previousLabel)}</div>`:''}
+      <section data-hn-card><h3>이용 정보</h3>
       <dl class="h2-visit">
         <dt>이용 차종</dt><dd>${e(s.vehicleLabel)}${s.vehicles.length===1&&s.vehicles[0]==='bus'?'<br><strong>승용차 충전 불가 · 버스 전용</strong>':''}</dd>
         <dt>대기 현황</dt><dd>${e(queue)}${waitingBreakdown}</dd>
-        <dt>오늘 운영</dt><dd>${e(todayHours(s))}<br><small>정기시간표 기준 · 공휴일·임시 변경은 공식 정보 확인</small></dd><dt>휴게 시간</dt><dd>${s.breakTime?.start&&s.breakTime?.end?`${e(s.breakTime.start)}–${e(s.breakTime.end)}`:'미제공'}</dd>
+        <dt>오늘 운영</dt><dd>${e(todayHours(s))}<br><small>정기시간표 · 공휴일 별도 확인</small></dd><dt>휴게 시간</dt><dd>${s.breakTime?.start&&s.breakTime?.end?`${e(s.breakTime.start)}–${e(s.breakTime.end)}`:'미제공'}</dd>
       </dl>
       ${s.notice?`<p class="notice">${e(s.notice)}</p>`:''}
       <dl class="h2-source"><dt>상태 출처</dt><dd id="direct-status" role="status">${directNote(s)}</dd></dl>
       <details class="hours" data-section="hours"><summary>요일별 운영시간</summary><table><tbody>${hours}</tbody></table></details>
-      <h3>시설·이용 안내</h3>
-      <dl><dt>설비 표기</dt><dd>${e(s.pressureLabel)}<br><small>차량 충전압력과 동일하다고 단정할 수 없습니다.</small></dd><dt>시설 유형</dt><dd>${e([s.stationType,s.equipmentType].filter(Boolean).join(' · ')||'미제공')}</dd><dt>결제 방법</dt><dd>${e(s.payment||'미제공')}</dd><dt>충전소 전화</dt><dd>${phone?`<a href="tel:${e(phone)}">${e(s.phone)}</a>`:'미제공'}</dd></dl>
+      </section>
+      <section data-hn-card><h3>시설·이용 안내</h3>
+      <dl><dt>설비 표기</dt><dd>${e(s.pressureLabel)}<br><small>차량 충전압력과 다를 수 있음</small></dd><dt>시설 유형</dt><dd>${e([s.stationType,s.equipmentType].filter(Boolean).join(' · ')||'미제공')}</dd><dt>결제 방법</dt><dd>${e(s.payment||'미제공')}</dd><dt>충전소 전화</dt><dd>${phone?`<a href="tel:${e(phone)}">${e(s.phone)}</a>`:'미제공'}</dd></dl>
       <details data-section="timestamps"><summary>설비·운영 정보 갱신 시각</summary>
         <dl><dt>설비 원천 갱신</dt><dd>${formatTime(s.upstreamCheckedAt)}${s.upstreamCheckedAt?' KST':''}</dd><dt>운영상태 변경</dt><dd>${formatTime(s.operationChangedAt)}${s.operationChangedAt?' KST':''}</dd><dt>수집 확인</dt><dd>${formatTime(s.observedAt)} KST</dd></dl>
       </details>
-      ${comparison.button(s,e)}<div class="detail-actions"><a class="primary" href="${e(naverNav)}" target="_blank" rel="noopener noreferrer">네이버 길찾기 ↗</a><a href="${e(kakaoSearch)}" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a><button data-action="share">공유</button></div><p class="micro">출처: <a href="https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1" target="_blank" rel="noopener noreferrer">한국석유관리원 하잉 ↗</a><br>상태·대기대수는 수집 시점의 원천 표기이며 현장 상황과 다를 수 있습니다. 대기시간·완충 가능 대수는 추정하지 않습니다.</p></div>`;
+      </section>
+      ${comparison.button(s,e)}<div class="detail-actions"><a class="primary" href="${e(naverNav)}" target="_blank" rel="noopener noreferrer">네이버 길찾기 ↗</a><a href="${e(kakaoSearch)}" target="_blank" rel="noopener noreferrer">카카오맵 ↗</a><button data-action="share">공유</button></div><p class="micro">출처: <a href="https://www.h2nbiz.or.kr/rt/sch/rtSearch.do?tabNo=1" target="_blank" rel="noopener noreferrer">한국석유관리원 하잉 ↗</a><br>상태·대기대수는 수집 시점 기준</p></div>`;
   for(const item of content.querySelectorAll('details[data-section]')){
     item.open=expanded.has(item.dataset.section);
     if(focusSection===item.dataset.section)item.querySelector('summary').focus({preventScroll:true});
