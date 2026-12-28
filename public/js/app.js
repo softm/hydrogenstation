@@ -2,7 +2,6 @@
 import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
 // softm/hannun-map-web @ c69c9e12896a23d4e75d60d2d909e4e30781bf72
 import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-c69c9e1289.mjs';
-import {mountResultTools} from './result-tools-8c7e70aade.mjs';
 import {shouldFitResults,mountDiscoveryControls} from './discovery-84b3e380a9.mjs';
 import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
 import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
@@ -95,7 +94,6 @@ function render({preserveScroll=true}={}){
   summaryView.update(active);
   workspace?.ui.setExtraConditionsActive(Boolean(active.length>0));
   const top=workspace?.scroller.scrollTop||0;
-  resultTools?.sync(Array.from(comparison.ids||[]).length);
   const shownIds=cardView.update(comparison.ids,workspace?.ui.root.dataset.workspace==='saved'&&savedKind==='compared');
   const savedIds=savedKind==='compared'?new Set(shownIds):favorites;
   state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(districts.select(state.stations),filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
@@ -105,6 +103,7 @@ function render({preserveScroll=true}={}){
   if($('list-sheet-count'))$('list-sheet-count').textContent=state.rows.length.toLocaleString('ko-KR');
   if($('focus-favorite-count'))$('focus-favorite-count').textContent=favorites.size.toLocaleString('ko-KR');
   $('scope-label').textContent=filters.viewport?'현재 지도 안':filters.region||'전국 조회';
+  $('scope-label').closest('.list-meta').classList.toggle('region-in-rail',!filters.viewport);
   $('list').setAttribute('aria-busy','false');
   if (state.rows.length) {
     const fragment=document.createDocumentFragment();
@@ -526,9 +525,4 @@ document.addEventListener('visibilitychange',checkVisible);
 window.addEventListener('pageshow',checkVisible);
 setInterval(checkVisible,300000);
 
-mountDiscoveryControls(document,{search:'#search-form [type=submit]',filter:'#more-filters',count:'#result-count',share:()=>openLinkActions(document,{title:'수소한눈 지도',url:viewUrl()})});
-
-var resultTools=mountResultTools(document.querySelector('.list-meta'),{
-  compare:()=>document.querySelector('.station-views [data-open]')?.click()
-});
-resultTools.sync(Array.from(comparison.ids||[]).length);
+mountDiscoveryControls(document,{search:'#search-form [type=submit]',filter:'#more-filters'});
