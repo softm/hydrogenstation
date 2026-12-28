@@ -1,3 +1,4 @@
+import {shouldFitResults,mountDiscoveryControls} from './discovery-84b3e380a9.mjs';
 import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
 import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
 import {createResultFit} from '../vendor/hannun-map/explore.mjs';
@@ -78,7 +79,7 @@ function render({preserveScroll=true}={}){
     const control=$(id);
     active.push({label:label||control.selectedOptions?.[0]?.textContent||(key==='maxPrice'?filters[key]+'원/kg 이하':filters[key]),remove:()=>{
       if(label)control.checked=false;else control.value='';
-      search({move:key==='region'||key==='keyword',fit:true});
+      search({move:key==='region'||key==='keyword'});
     }});
   }
   summaryView.update(active);
@@ -256,15 +257,17 @@ function nation({reset=false}={}){
   state.map?.cancelAreaSearch?.();
   resultFit.cancel();
   if(reset){filters.keyword='';filters.region='';filters.pressure='';filters.maxPrice='';filters.open=false;filters.favorite=false;filters.vehicle='car';$('keyword').value='';$('region').value='';$('vehicle').value='car';$('pressure').value='';$('max-price').value='';$('open-only').checked=false;$('favorites-only').checked=false;}
-  filters.viewport=false;state.bounds=null;
+  if(!reset){filters.viewport=false;state.bounds=null;}
   state.selected=null;workspace?.ui.closeDetail();$('detail').hidden=true;
-  if(reset){render({preserveScroll:false});resultFit.request(state.rows);return;}
+  if(reset){render({preserveScroll:false});return;}
   const view=fittedView(state.stations,$('map').clientWidth,$('map').clientHeight);
   const baseZoom=view?.zoom||6;
   const initialZoom=matchMedia('(max-width:1000px)').matches?Math.min(19,baseZoom+2):baseZoom;
   state.map?.setCenter(view?.center||{lat:36.1,lng:127.75},initialZoom);render({preserveScroll:false});
 }
-function search({move=false,fit=move}={}){
+function search({move=false}={}){
+  resultFit.cancel();
+  const fit=shouldFitResults(move?'region':'filter');
   filters.keyword=$('keyword').value;filters.region=$('region').value;filters.vehicle=$('vehicle').value;
   filters.pressure=$('pressure').value;filters.maxPrice=$('max-price').value;filters.open=$('open-only').checked;filters.favorite=$('favorites-only').checked;filters.sort=$('sort').value;
   if(fit){state.map?.cancelAreaSearch?.();filters.viewport=false;state.bounds=null;}
@@ -334,7 +337,7 @@ async function refresh({initial=false}={}){
 
 $('search-form').addEventListener('submit',event=>{event.preventDefault();clearTimeout(searchTimer);search({move:true});});
 $('keyword').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>search({move:true}),350);});
-for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:['region','vehicle'].includes(id),fit:id!=='sort'});});
+for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:id==='region'});});
 $('more-filters').addEventListener('click',()=>{const expanded=$('more-filters').getAttribute('aria-expanded')==='true';$('more-filters').setAttribute('aria-expanded',String(!expanded));$('extra-filters').hidden=expanded;state.map?.resize();});
 $('reset').addEventListener('click',()=>nation({reset:true}));$('nation').addEventListener('click',()=>{filters.region='';$('region').value='';nation();});
 $('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>{void refresh();void updateSelected();});
@@ -467,3 +470,5 @@ function checkVisible(){
 document.addEventListener('visibilitychange',checkVisible);
 window.addEventListener('pageshow',checkVisible);
 setInterval(checkVisible,300000);
+
+mountDiscoveryControls(document,{search:'#search-form [type=submit]',filter:'#more-filters',count:'#result-count',share:()=>$('mobile-map-share').click()});
