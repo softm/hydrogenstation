@@ -1,7 +1,7 @@
 // Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
 import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
-// softm/hannun-map-web @ b426bf4149407e1a20309e4734a1025cb178661b
-import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-b426bf4149.mjs';
+// softm/hannun-map-web @ c69c9e12896a23d4e75d60d2d909e4e30781bf72
+import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-c69c9e1289.mjs';
 import {mountResultTools} from './result-tools-8c7e70aade.mjs';
 import {shouldFitResults,mountDiscoveryControls} from './discovery-84b3e380a9.mjs';
 import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
@@ -462,17 +462,19 @@ $('districtSelect').addEventListener('change',event=>{
   districts.set(event.target.value);search({move:Boolean(districts.value)});
 });
 discoveryRail=mountDiscoveryRail(workspace.ui,{
+  openPlace:text=>placeTools.open(text),
   region:$('region'),district:$('districtSelect'),input:$('keyword'),sort:$('sort'),
   total:$('result-count'),reset:()=>nation({reset:true}),submit:()=>$('search-form').requestSubmit(),
   share:()=>openLinkActions(document,{title:'수소한눈 지도',url:viewUrl()})
 });
-mountSearchTools(document,{
+const placeTools=mountSearchTools(document,{
   searchForm:workspace.ui.root.querySelector('.hn-search'),
   search:createPlaceSearch({getMaps:()=>window.naver?.maps,
     local:()=>state.stations.map(row=>({label:row.address,point:row}))}),
-  onVoice:text=>{$('keyword').value=text;$('search-form').requestSubmit()},
+  onVoice:text=>{document.querySelector('dialog.hn-discovery-dialog[open]')?.close();$('keyword').value=text;$('search-form').requestSubmit()},
   onPlace:({point})=>{
     if(!state.map){toast('지도 준비 후 다시 시도하세요.');return false}
+    document.querySelector('dialog.hn-discovery-dialog[open]')?.close();
     clearTimeout(searchTimer);resultFit.cancel();state.map.cancelAreaSearch();
     $('keyword').value=filters.keyword='';$('region').value=filters.region='';districts.set('');
     workspace.ui.setWorkspace('search');workspace.ui.setMode('map');
