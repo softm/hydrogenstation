@@ -1,3 +1,4 @@
+import {mountResultTools} from './result-tools-8c7e70aade.mjs';
 import {shouldFitResults,mountDiscoveryControls} from './discovery-84b3e380a9.mjs';
 import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
 import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
@@ -85,6 +86,7 @@ function render({preserveScroll=true}={}){
   summaryView.update(active);
   workspace?.ui.setExtraConditionsActive(Boolean(active.length>0));
   const top=workspace?.scroller.scrollTop||0;
+  resultTools?.sync(Array.from(comparison.ids||[]).length);
   const shownIds=cardView.update(comparison.ids,workspace?.ui.root.dataset.workspace==='saved'&&savedKind==='compared');
   const savedIds=savedKind==='compared'?new Set(shownIds):favorites;
   state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(state.stations,filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
@@ -356,7 +358,7 @@ $('view-toggle').addEventListener('click',()=>{
 $('list').addEventListener('click',event=>{
   const favorite=event.target.closest('[data-favorite]');if(favorite){const id=favorite.dataset.favorite;toggleCollectionId(favorites,id);saveFavorites();render();return;}
   const selected=event.target.closest('[data-select]');if(selected&&!selected.classList.contains('hn-row')){selectStation(selected.dataset.select);return;}
-  const action=event.target.closest('[data-action]')?.dataset.action;if(action==='nation')nation({reset:true});if(action==='retry')refresh();
+  const action=event.target.closest('[data-action]')?.dataset.action;if(action==='nation')$('nation').click();if(action==='retry')refresh();
 });
 $('detail').addEventListener('click',async event=>{
   const action=event.target.closest('[data-action]')?.dataset.action;
@@ -472,3 +474,8 @@ window.addEventListener('pageshow',checkVisible);
 setInterval(checkVisible,300000);
 
 mountDiscoveryControls(document,{search:'#search-form [type=submit]',filter:'#more-filters',count:'#result-count',share:()=>$('mobile-map-share').click()});
+
+var resultTools=mountResultTools(document.querySelector('.list-meta'),{
+  compare:()=>document.querySelector('.station-views [data-open]')?.click()
+});
+resultTools.sync(Array.from(comparison.ids||[]).length);
