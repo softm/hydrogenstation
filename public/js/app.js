@@ -1,3 +1,5 @@
+// Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
+import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
 // softm/hannun-map-web @ b426bf4149407e1a20309e4734a1025cb178661b
 import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-b426bf4149.mjs';
 import {mountResultTools} from './result-tools-8c7e70aade.mjs';
@@ -87,7 +89,7 @@ function render({preserveScroll=true}={}){
     const control=$(id);
     active.push({label:label||control.selectedOptions?.[0]?.textContent||(key==='maxPrice'?filters[key]+'원/kg 이하':filters[key]),remove:()=>{
       if(label)control.checked=false;else control.value='';
-      search({move:key==='region'||key==='keyword'});
+      search();
     }});
   }
   summaryView.update(active);
@@ -121,6 +123,10 @@ function render({preserveScroll=true}={}){
 function viewUrl(station){
   const u=new URL(location.href);u.search='';
   if(station)u.searchParams.set('station',station.id);
+  else {
+    workspace?.writeView(u.searchParams);
+    if(state.map?.getMapType?.()==='satellite')u.searchParams.set('mapType','satellite');
+  }
   for(const [key,value] of Object.entries({q:filters.keyword,region:filters.region,pressure:filters.pressure,price:filters.maxPrice,sort:filters.sort,open:filters.open?'1':''})){
     if(value)u.searchParams.set(key,value);
   }
@@ -457,6 +463,20 @@ discoveryRail=mountDiscoveryRail(workspace.ui,{
   total:$('result-count'),reset:()=>nation({reset:true}),submit:()=>$('search-form').requestSubmit(),
   share:()=>openLinkActions(document,{title:'수소한눈 지도',url:viewUrl()})
 });
+mountSearchTools(document,{
+  searchForm:workspace.ui.root.querySelector('.hn-search'),
+  search:createPlaceSearch({getMaps:()=>window.naver?.maps,
+    local:()=>state.stations.map(row=>({label:row.address,point:row}))}),
+  onVoice:text=>{$('keyword').value=text;$('search-form').requestSubmit()},
+  onPlace:({point})=>{
+    if(!state.map){toast('지도 준비 후 다시 시도하세요.');return false}
+    clearTimeout(searchTimer);resultFit.cancel();state.map.cancelAreaSearch();
+    $('keyword').value=filters.keyword='';$('region').value=filters.region='';districts.set('');
+    workspace.ui.setWorkspace('search');workspace.ui.setMode('map');
+    state.origin=null;state.map.setCenter(point,13);
+    requestAnimationFrame(()=>searchVisibleArea(state.map.getBounds()));
+  }
+});
 publicLists=connectLists({root:workspace.ui.root,site:'hydrogenstation',title:'수소한눈',compared:care.compared,details:selectStation});
 comparison.mountOverlay(workspace.ui.root);
 await refresh({initial:true});
@@ -479,7 +499,12 @@ try{
   if(sharedView){
     state.map.setCenter(sharedView.center,sharedView.zoom);
     const area=readSearchArea(params.get('area'));
+    if(!shared&&params.get('mapType')==='satellite'&&state.map.supportsMapType?.()&&state.map.getMapType?.()!=='satellite'){
+      $('map-type-toggle').click();
+      workspace.ui.root.querySelector('[data-action=layers]')?.setAttribute('aria-pressed',String(state.map.getMapType?.()==='satellite'));
+    }
     if(area&&!shared)searchVisibleArea(area);
+    else render(); // Initial rows loaded before the map existed. Publish them immediately.
   }
   else if(!shared){if(filters.region||filters.keyword)search({move:true});else nation();}
   if(!shared&&!sharedView)await initializeLocation();
