@@ -103,7 +103,7 @@ function render({preserveScroll=true}={}){
   if($('list-sheet-count'))$('list-sheet-count').textContent=state.rows.length.toLocaleString('ko-KR');
   if($('focus-favorite-count'))$('focus-favorite-count').textContent=favorites.size.toLocaleString('ko-KR');
   $('scope-label').textContent=filters.viewport?'현재 지도 안':filters.region||'전국 조회';
-  .closest('.list-meta').classList.toggle('region-in-rail',!filters.viewport);
+  $('scope-label').closest('.list-meta').classList.toggle('region-in-rail',!filters.viewport);
   $('list').setAttribute('aria-busy','false');
   if (state.rows.length) {
     const fragment=document.createDocumentFragment();
