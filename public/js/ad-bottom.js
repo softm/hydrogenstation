@@ -32,6 +32,15 @@ export function mountBottomAd({ shell, config, preview = false, win = window, do
     const stored = win.sessionStorage.getItem(BOTTOM_AD_STORAGE_KEY);
     if (stored !== null) expanded = stored === 'true';
   } catch {}
+  // A full bottom placement leaves no room for map controls on short phones.
+  // A rotation must not overwrite the user's normal session preference.
+  const compact = win.matchMedia?.('(max-width: 1000px) and (max-height: 500px) and (orientation: landscape)');
+  let normalExpanded = expanded;
+  function layoutChanged() {
+    expanded = compact?.matches ? false : normalExpanded;
+    sync();
+  }
+  compact?.addEventListener?.('change', layoutChanged);
   shell.hidden = false;
   function sync() {
     panel.hidden = !expanded;
@@ -42,17 +51,21 @@ export function mountBottomAd({ shell, config, preview = false, win = window, do
   }
   function setExpanded(value) {
     expanded = Boolean(value);
-    try { win.sessionStorage.setItem(BOTTOM_AD_STORAGE_KEY, String(expanded)); } catch {}
+    if (!compact?.matches) {
+      normalExpanded = expanded;
+      try { win.sessionStorage.setItem(BOTTOM_AD_STORAGE_KEY, String(expanded)); } catch {}
+    }
     sync();
   }
   const toggle = () => setExpanded(!expanded);
   button.addEventListener('click', toggle);
   resizeObserver = win.ResizeObserver ? new win.ResizeObserver(syncSpace) : null;
   resizeObserver?.observe(shell);
-  sync();
+  layoutChanged();
   return {
     setExpanded,
     destroy() {
+      compact?.removeEventListener?.('change', layoutChanged);
       resizeObserver?.disconnect();
       button.removeEventListener('click', toggle);
       doc.body.style.setProperty('--h2-ad-space', '0px');
