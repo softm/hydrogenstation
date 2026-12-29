@@ -138,7 +138,7 @@ export function markerHtml(model) {
   const rankText = model.topRank ? `최저가 ${model.topRank}위. ` : '';
   const description = `${rankText}${model.station.name || '이름 미제공 충전소'}. ${model.label}. ${model.count === 'H₂' ? '가격 미제공' : model.count + '원/kg'}`;
   const topBadge = model.topRank ? `<span class="ev-map-top-rank" aria-hidden="true">TOP ${model.topRank}</span>` : '';
-  return `<button type="button" class="ev-map-pin ev-map-pin--${model.tone}${model.topRank ? ' is-top-price rank-'+model.topRank : ''}${model.selected ? ' is-selected' : ''}" data-station-id="${escapeHtml(model.id)}" aria-label="${escapeHtml(description)}" aria-pressed="${model.selected}" title="${escapeHtml(description)}">${topBadge}<span class="ev-map-pin-count" aria-hidden="true">${escapeHtml(model.count)}</span><span class="ev-map-pin-unit" aria-hidden="true">${model.count === 'H₂' ? '' : '원/kg'}</span><span class="ev-map-pin-label" aria-hidden="true" hidden>${escapeHtml(model.station.name || '이름 미제공 충전소')}</span></button>`;
+  return `<div class="ev-map-marker${model.topRank || model.selected ? ' is-large' : ''}"><button type="button" class="ev-map-pin ev-map-pin--${model.tone}${model.topRank ? ' is-top-price rank-'+model.topRank : ''}${model.selected ? ' is-selected' : ''}" data-station-id="${escapeHtml(model.id)}" aria-label="${escapeHtml(description)}" aria-pressed="${model.selected}" title="${escapeHtml(description)}">${topBadge}<span class="ev-map-pin-count" aria-hidden="true">${escapeHtml(model.count)}</span><span class="ev-map-pin-unit" aria-hidden="true">${model.count === 'H₂' ? '' : '원/kg'}</span><span class="ev-map-pin-label" aria-hidden="true" hidden>${escapeHtml(model.station.name || '이름 미제공 충전소')}</span></button></div>`;
 }
 
 // SOFTM-H2-TOP-LAYER 20261024: TOP 가격 배지까지 일반 마커 위에 유지하고 선택 마커는 최상위로 둔다.
@@ -223,21 +223,22 @@ function installStyles() {
     .ev-map-tools{position:absolute;top:var(--ev-map-controls-top,84px);right:12px;z-index:800;display:grid;gap:1px;overflow:hidden;border:1px solid #d5dfdb;border-radius:12px;box-shadow:0 3px 14px #18342a16}
     .ev-map-tools button{display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border:0;background:white;color:#193c30;font:500 24px/1 system-ui;cursor:pointer}
     .ev-map-tools button:hover{background:#f1f7f4}.ev-map-tools button:focus-visible,.ev-map-pin:focus-visible{outline:3px solid #1590df;outline-offset:3px}
-    .ev-leaflet-icon{background:transparent;border:0}.ev-map-pin{position:relative;display:flex;align-items:center;gap:5px;min-width:64px;height:40px;padding:4px 7px 4px 4px;overflow:visible;border:2px solid white;border-radius:22px;background:#718078;color:white;box-shadow:0 2px 5px #123a2840;cursor:pointer;font:700 12px/1.2 system-ui,sans-serif;white-space:nowrap}
+    .ev-leaflet-icon{background:transparent;border:0}.ev-map-marker{position:relative;width:64px;height:44px;pointer-events:none}.ev-map-marker.is-large{width:96px;height:58px}
+    .ev-map-pin{position:absolute;bottom:6px;left:50%;transform:translateX(-50%);pointer-events:auto;box-sizing:border-box;width:max-content;justify-content:center;display:flex;align-items:center;gap:5px;min-width:64px;height:40px;padding:4px 7px 4px 4px;overflow:visible;border:2px solid white;border-radius:22px;background:#718078;color:white;box-shadow:0 2px 5px #123a2840;cursor:pointer;font:700 12px/1.2 system-ui,sans-serif;white-space:nowrap}
     .ev-map-pin:after{content:"";position:absolute;bottom:-6px;left:calc(50% - 5px);width:8px;height:8px;background:inherit;border-right:2px solid white;border-bottom:2px solid white;transform:rotate(45deg)}
     .ev-map-pin--available{background:#13a67c}.ev-map-pin--charging{background:#5982fc}.ev-map-pin--unavailable{background:#f15c5c}.ev-map-pin--unknown{background:#f4a22a}.ev-map-pin--restricted{background:#757e90}
     .ev-map-pin-number{display:none}
     .ev-map-pin-count{font-size:12px;letter-spacing:-.2px}.ev-map-pin-unit{display:none;font-size:9px;font-weight:700;opacity:.9}.ev-map-top-rank{display:none}
-    .ev-map-pin.is-top-price{min-width:80px;height:44px;padding:5px 9px 5px 7px;border-radius:15px;background:#0b7a68;color:white;box-shadow:0 5px 15px #0b5c4f42;animation:ev-top-price-pop 1.35s ease-in-out infinite}
+    .ev-map-pin.is-top-price{min-width:80px;height:44px;padding:5px 9px 5px 7px;border-radius:15px;background:#0b7a68;color:white;box-shadow:0 5px 15px #0b5c4f42}.ev-map-top-rank{animation:ev-top-price-pop 1.35s ease-in-out infinite}
     .ev-map-pin.is-top-price.rank-1{background:#d58a05;box-shadow:0 5px 17px #9b65064d}
     .ev-map-pin.is-top-price .ev-map-pin-count{font-size:14px;font-weight:900}.ev-map-pin.is-top-price .ev-map-pin-unit{display:inline}
     .ev-map-pin.is-top-price .ev-map-top-rank{display:block;position:absolute;left:50%;top:-20px;transform:translateX(-50%);padding:3px 7px;border-radius:999px;background:#fff;color:#0b6b5e;border:1px solid #b8ddd4;box-shadow:0 2px 7px #173f3f20;font:900 9px/1.25 system-ui,sans-serif}
     .ev-map-pin.is-top-price.rank-1 .ev-map-top-rank{color:#a35e00;border-color:#f0cc8c;background:#fff8e7}
-    @keyframes ev-top-price-pop{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-    .ev-map-pin.is-selected{outline:3px solid #164937;outline-offset:2px;box-shadow:0 0 0 7px #ffffffc9,0 5px 16px #163f3040;animation:ev-map-selected-bounce .58s cubic-bezier(.2,.75,.28,1.25)}
-    @keyframes ev-map-selected-bounce{0%{transform:translateY(0) scale(1)}35%{transform:translateY(-13px) scale(1.08)}62%{transform:translateY(0) scale(1)}82%{transform:translateY(-5px) scale(1.03)}100%{transform:translateY(0) scale(1)}}
+    @keyframes ev-top-price-pop{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-4px)}}
+    .ev-map-pin.is-selected{outline:3px solid #164937;outline-offset:2px;box-shadow:0 0 0 7px #ffffffc9,0 5px 16px #163f3040;animation:ev-selected-halo .58s ease-out}
+    @keyframes ev-selected-halo{0%,100%{outline-offset:2px}50%{outline-offset:7px}}
     .ev-map-pin-label{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);max-width:220px;padding:6px 9px;overflow:hidden;text-overflow:ellipsis;border:1px solid #dce7e1;border-radius:8px;background:#fffffff5;color:#1b3b2c;font:600 12px/1.35 system-ui,sans-serif;box-shadow:0 2px 8px #153e2814;pointer-events:none}
-    .ev-map-host[data-marker-scale="dot"] .ev-map-pin:not(.is-selected):not(.is-top-price){width:15px;min-width:15px;height:15px;min-height:15px;padding:0;gap:0;border-width:2px;border-radius:50%}
+    .ev-map-host[data-marker-scale="dot"] .ev-map-pin:not(.is-selected):not(.is-top-price){bottom:0;transform:translate(-50%,50%);width:15px;min-width:15px;height:15px;min-height:15px;padding:0;gap:0;border-width:2px;border-radius:50%}
     .ev-map-host[data-marker-scale="dot"] .ev-map-pin:not(.is-selected):not(.is-top-price)::after{display:none}
     .ev-map-host[data-marker-scale="dot"] .ev-map-pin:not(.is-selected):not(.is-top-price) .ev-map-pin-number,.ev-map-host[data-marker-scale="dot"] .ev-map-pin:not(.is-selected):not(.is-top-price) .ev-map-pin-count{display:none}
     .ev-map-host[data-marker-scale="pin"] .ev-map-pin:not(.is-selected):not(.is-top-price){width:24px;min-width:24px;height:24px;min-height:24px;padding:0;gap:0;border-radius:50%}
@@ -248,7 +249,7 @@ function installStyles() {
     .ev-map-failure{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:24px;text-align:center;color:#324c40;font:500 14px/1.6 system-ui;background:#f2f6f3}
     .ev-map-host .leaflet-control-attribution{max-width:100%;font-size:10px}.ev-map-host .leaflet-control-scale-line{font-size:10px}
     @media(max-width:760px){.ev-map-host{--ev-map-controls-top:64px}}
-    @media(prefers-reduced-motion:reduce){.ev-map-host *{scroll-behavior:auto!important}.ev-map-pin.is-selected,.ev-map-pin.is-top-price{animation:none!important}}
+    @media(prefers-reduced-motion:reduce){.ev-map-host *{scroll-behavior:auto!important}.ev-map-pin.is-selected,.ev-map-top-rank{animation:none!important}}
   `;
   document.head.append(style);
 }
