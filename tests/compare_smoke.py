@@ -194,6 +194,7 @@ with sync_playwright() as playwright:
         expect(tray).to_be_hidden()
         if width == 1360: expect(dock).to_be_visible()
         page.locator('.hn-close').click()
+        expect(page.locator('.hn-row').first).to_be_focused()
         nav=page.locator('.hn-header .service-bar button:visible,.hn-bottomnav button:visible')
         fav=nav.filter(has_text='즐겨찾기')
         cmp=nav.filter(has_text='비교함')

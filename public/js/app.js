@@ -1,4 +1,4 @@
-import {createResultReturn,bindFilterDraft} from './result-return-0.4.59.mjs';
+import {createResultReturn,bindFilterDraft} from './result-return-0.4.63.mjs';
 // Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
 import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
 // softm/hannun-map-web @ 23b108589599cfcd3e0e440e9ec9af4d8a842375
@@ -112,7 +112,7 @@ function render({preserveScroll=true}={}){
   const shownIds=cardView.update(comparison.ids,workspace?.ui.root.dataset.workspace==='saved'&&savedKind==='compared');
   const savedIds=savedKind==='compared'?new Set(shownIds):favorites;
   state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(districts.select(state.stations),filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
-  if(reading.active)state.rows=reading.order(state.rows);
+  state.rows=reading.order(state.rows);
   state.priceRanks=topPriceRanks(state.rows);
   $('result-count').textContent=state.rows.length.toLocaleString('ko-KR');
   if($('focus-list-count'))$('focus-list-count').textContent=state.rows.length.toLocaleString('ko-KR');
@@ -289,8 +289,8 @@ function closeDetail({restoreFocus=false,leaveMap=false}={}){
 
   paintSelection();
   const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(history.state,'',u);
-  if(reading.active)reading.restore(workspace.scroller,findRow);
-  if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
+  if(reading.active)reading.restore(workspace.scroller,findRow,{retain:true,focus:row=>row.querySelector('.select-station')});
+  else if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
 }
 const resultFit=createResultFit($('map'),({center,zoom})=>{
   state.map?.setCenter(center,zoom,{preserveResults:true});
@@ -476,6 +476,8 @@ const care={
 };
 $('list').addEventListener('comparisonchange',()=>render());
 workspace=mountWorkspace({
+  onListReady:port=>{if(!state.selected&&reading.retained)reading.reapply(port,findRow)},
+  modeChanged:mode=>{if(mode==='map')reading.reset()},
   care,
   extraMenu:[{label:'전기차 충전소',icon:'external',run:()=>document.querySelector('.topbar .sibling')?.click()}],
   findLabel:'충전소찾기',compareSelector:'[data-station-compare]',favoriteSelector:'.card-save,[data-favorite]',
@@ -501,7 +503,7 @@ workspace=mountWorkspace({
     },share:()=>openLinkActions(document,{title:'수소한눈 지도',url:viewUrl()})},
   refresh:()=>refresh(),
   onScrollSelect:id=>state.map?.setStations(state.rows,{selectedId:id,summaries:summaries()}),
-  workspace:()=>{render({preserveScroll:false})},
+  workspace:()=>{reading.reset();render({preserveScroll:false})},
   viewChanged:mode=>{$('list').dataset.density=mode==='compact'?'simple':mode},
   menu:[
     {label:'다시 불러오기',icon:'refresh',run:()=>refresh()},
@@ -510,6 +512,16 @@ workspace=mountWorkspace({
   filters:controlsBox,canvas:document.querySelector('.map-section'),rowSelector:'.station-card',
   footer:document.querySelector('.sidebar-footer'),
   compare:()=>document.querySelector('.station-views [data-open]').click()
+});
+// Once the reader moves on, periodic updates must not pull them back.
+const releaseReading=()=>{if(reading.retained)reading.reset()};
+for(const type of ['wheel','touchmove','pointerdown','focusin']){
+  workspace.scroller.addEventListener(type,event=>{
+    if(type!=='focusin'||event.target.matches(':focus-visible')&&event.relatedTarget&&workspace.scroller.contains(event.relatedTarget))releaseReading();
+  },{passive:true});
+}
+workspace.scroller.addEventListener('keydown',event=>{
+  if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))releaseReading();
 });
 $('districtSelect').addEventListener('change',event=>{
   districts.set(event.target.value);search({move:Boolean(districts.value)});
