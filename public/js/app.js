@@ -140,7 +140,7 @@ function viewUrl(station){
   if(station)u.searchParams.set('station',station.id);
   else {
     workspace?.writeView(u.searchParams);
-    if(state.map?.getMapType?.()==='satellite')u.searchParams.set('mapType','satellite');
+    if((state.map?.getMapType?.() || (!state.map && sharedView && params.get('mapType')))==='satellite')u.searchParams.set('mapType','satellite');
   }
   for(const [key,value] of Object.entries({q:filters.keyword,region:filters.region,pressure:filters.pressure,price:filters.maxPrice,sort:filters.sort,open:filters.open?'1':''})){
     if(value)u.searchParams.set(key,value);
@@ -148,8 +148,17 @@ function viewUrl(station){
   u.searchParams.set('vehicle',filters.vehicle);
   if(!station&&districts.value)u.searchParams.set('district',districts.value);
   if(!station&&filters.viewport)writeSearchArea(u.searchParams,state.bounds);
-  const center=state.map?.getCenter();
-  if(center){u.searchParams.set('lat',center.lat.toFixed(6));u.searchParams.set('lng',center.lng.toFixed(6));u.searchParams.set('z',state.map.getZoom());}
+  // A recipient can re-share the list before the asynchronous map SDK is ready.
+  const pending=!station&&!state.map&&sharedView;
+  const center=state.map?.getCenter() || pending?.center;
+  const zoom=state.map?.getZoom() ?? pending?.zoom;
+  if(pending&&!filters.viewport){
+    const area=readSearchArea(params.get('area'));
+    if(area)writeSearchArea(u.searchParams,area);
+  }
+  if(center&&Number.isFinite(zoom)){
+    u.searchParams.set('lat',center.lat.toFixed(6));u.searchParams.set('lng',center.lng.toFixed(6));u.searchParams.set('z',zoom);
+  }
   return u.href;
 }
 const directResults=new Map(),requests=new Map();
