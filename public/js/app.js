@@ -1,7 +1,8 @@
+import {createResultReturn,bindFilterDraft} from './result-return-0.4.59.mjs';
 // Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
 import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
-// softm/hannun-map-web @ c69c9e12896a23d4e75d60d2d909e4e30781bf72
-import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-c69c9e1289.mjs';
+// softm/hannun-map-web @ 23b108589599cfcd3e0e440e9ec9af4d8a842375
+import {mountDiscoveryRail,districtFilter,readSearchArea,writeSearchArea} from './discovery-rail-0.4.59.mjs';
 import {shouldFitResults,mountDiscoveryControls} from './discovery-84b3e380a9.mjs';
 import {createRegionFallback} from '../vendor/hannun-map/region-fallback.mjs';
 import {showLocationHelp} from '../vendor/hannun-map/location-help.mjs';
@@ -77,6 +78,8 @@ function card(s){
 }
 function summaries(){return new Map(state.stations.map(s=>{const summary=statusOf(s);return [s.id,{tone:summary.tone,label:summary.label,price:s.pricePerKg,topRank:state.priceRanks.get(String(s.id))||null}];}));}
 
+const reading=createResultReturn();
+const findRow=id=>$('list').querySelector('.station-card[data-id="'+CSS.escape(String(id))+'"]');
 const summaryView=mountFilterSummary(document.querySelector('.search-controls'),{reset:()=>nation({reset:true})});
 function render({preserveScroll=true}={}){
   const active=[];
@@ -97,6 +100,7 @@ function render({preserveScroll=true}={}){
   const shownIds=cardView.update(comparison.ids,workspace?.ui.root.dataset.workspace==='saved'&&savedKind==='compared');
   const savedIds=savedKind==='compared'?new Set(shownIds):favorites;
   state.rows=workspace?.ui.root.dataset.workspace==='saved'?state.stations.filter(s=>savedIds.has(String(s.id))):queryStations(districts.select(state.stations),filters,{bounds:state.bounds,origin:state.origin||state.map?.getCenter(),favorites});
+  if(reading.active)state.rows=reading.order(state.rows);
   state.priceRanks=topPriceRanks(state.rows);
   $('result-count').textContent=state.rows.length.toLocaleString('ko-KR');
   if($('focus-list-count'))$('focus-list-count').textContent=state.rows.length.toLocaleString('ko-KR');
@@ -248,6 +252,10 @@ function paintSelection(){
 function selectStation(id,{focus=true,scroll=true}={}){
   if(focus)resultFit.cancel();
   const s=state.stations.find(row=>row.id===id);if(!s)return;
+  if(workspace?.ui.root.dataset.mode==='list'){
+    reading.capture(state.rows,id,workspace.scroller,findRow(id));
+    focus=false;scroll=false;
+  }
   focusBeforeDetail=document.activeElement;
   state.selected=id;workspace?.open(id);$('detail').hidden=false;detail(s);paintSelection();void updateSelected();
   const focusMap=()=>{if(focus)state.map?.focus(s,{zoom:Math.max(12,state.map.getZoom())});};
@@ -260,12 +268,14 @@ function closeDetail({restoreFocus=false,leaveMap=false}={}){
 
   paintSelection();
   const u=new URL(location.href);u.searchParams.delete('station');history.replaceState(history.state,'',u);
+  if(reading.active)reading.restore(workspace.scroller,findRow);
   if(restoreFocus&&focusBeforeDetail?.isConnected)focusBeforeDetail.focus({preventScroll:true});
 }
 const resultFit=createResultFit($('map'),({center,zoom})=>{
   state.map?.setCenter(center,zoom,{preserveResults:true});
 },{minZoom:5});
 function searchVisibleArea(bounds){
+  reading.reset();
   if(workspace?.ui.root.dataset.workspace==='saved')return;
   resultFit.cancel();
   state.bounds=bounds;filters.viewport=true;
@@ -273,6 +283,7 @@ function searchVisibleArea(bounds){
   render({preserveScroll:false});
 }
 function nation({reset=false}={}){
+  reading.reset();
   state.map?.cancelAreaSearch?.();
   resultFit.cancel();
   if(reset){clearTimeout(searchTimer);districts.set('');filters.sort=$('sort').value='name';filters.keyword='';filters.region='';filters.pressure='';filters.maxPrice='';filters.open=false;filters.favorite=false;filters.vehicle='car';$('keyword').value='';$('region').value='';$('vehicle').value='car';$('pressure').value='';$('max-price').value='';$('open-only').checked=false;$('favorites-only').checked=false;}
@@ -285,6 +296,7 @@ function nation({reset=false}={}){
   state.map?.setCenter(view?.center||{lat:36.1,lng:127.75},initialZoom);render({preserveScroll:false});
 }
 function search({move=false}={}){
+  reading.reset();
   clearTimeout(searchTimer);
   if(filters.region!==$('region').value)districts.set('');
   resultFit.cancel();
@@ -359,7 +371,23 @@ async function refresh({initial=false}={}){
 $('search-form').addEventListener('submit',event=>{event.preventDefault();clearTimeout(searchTimer);search({move:true});});
 $('keyword').addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>search({move:true}),350);});
 for(const id of ['region','vehicle','pressure','max-price','open-only','favorites-only','sort'])$(id).addEventListener('change',()=>{if(id==='sort'&&$('sort').value==='distance'&&!state.origin)toast('현재 위치가 없어서 지도 중심 기준 직선거리로 정렬합니다.');search({move:id==='region'});});
-$('more-filters').addEventListener('click',()=>{const expanded=$('more-filters').getAttribute('aria-expanded')==='true';$('more-filters').setAttribute('aria-expanded',String(!expanded));$('extra-filters').hidden=expanded;state.map?.resize();});
+const domainDefaults={vehicle:'car',pressure:'','max-price':'','open-only':false,'favorites-only':false};
+const field=id=>typeof domainDefaults[id]==='boolean'?'checked':'value';
+const readDomain=(prefix='')=>Object.fromEntries(Object.keys(domainDefaults).map(id=>[id,$(prefix+id)[field(id)]]));
+function writeDomain(prefix,values){
+  for(const [id,value] of Object.entries(values))$(prefix+id)[field(id)]=value;
+}
+for(const id of ['vehicle','pressure'])$('draft-'+id).replaceChildren(...Array.from($(id).options,o=>o.cloneNode(true)));
+const domain=bindFilterDraft($('hydrogenFilters'),{
+  read:()=>readDomain(),write:v=>writeDomain('draft-',v),values:()=>readDomain('draft-'),
+  defaults:()=>domainDefaults,reset:$('resetHydrogen'),submit:$('submitHydrogen'),
+  apply:values=>{
+    if(!$('draft-max-price').reportValidity())return false;
+    writeDomain('',values);search();
+  }
+});
+$('dismissHydrogen').onclick=()=>$('hydrogenFilters').close();
+$('more-filters').addEventListener('click',domain.open);
 $('reset').addEventListener('click',()=>nation({reset:true}));$('nation').addEventListener('click',()=>{filters.region='';$('region').value='';nation();});
 $('locate').addEventListener('click',()=>locate());$('refresh').addEventListener('click',()=>{void refresh();void updateSelected();});
 $('map-type-toggle').addEventListener('click',()=>{if(!state.map?.supportsMapType?.())return;const next=state.map.getMapType?.()==='satellite'?'normal':'satellite';if(state.map.setMapType?.(next)){const satellite=next==='satellite';$('map-type-toggle').setAttribute('aria-pressed',String(satellite));$('map-type-toggle').textContent=satellite?'일반 지도':'위성 지도';}});
@@ -461,6 +489,13 @@ $('districtSelect').addEventListener('change',event=>{
   districts.set(event.target.value);search({move:Boolean(districts.value)});
 });
 discoveryRail=mountDiscoveryRail(workspace.ui,{
+  openFilters:domain.open,filterCount:()=>Object.values(readDomain()).filter(Boolean).length,
+  applySearch:({query,region,district})=>{
+    $('keyword').value=query;
+    $('region').value=region;
+    districts.set(region===filters.region?district||'':'');
+    search({move:true});
+  },
   openPlace:text=>placeTools.open(text),
   region:$('region'),district:$('districtSelect'),input:$('keyword'),sort:$('sort'),
   total:$('result-count'),reset:()=>nation({reset:true}),submit:()=>$('search-form').requestSubmit(),
