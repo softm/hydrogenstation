@@ -30,6 +30,18 @@ const districts=districtFilter($('districtSelect'),(params.get('district')||'').
 let discoveryRail;
 const state={stations:[],manifest:null,collection:null,rows:[],selected:null,map:null,bounds:null,origin:null,busy:false,priceRanks:new Map()};
 const filters={keyword:params.get('q')||'',region:params.get('region')||'',vehicle:'car',pressure:'',maxPrice:'',open:false,favorite:false,viewport:false,sort:'name'};
+// An initial location permission prompt may resolve after a search has started.
+let initialScopeCancelled=Boolean(filters.keyword||filters.region||districts.value||sharedView||params.get('station'));
+function keepUserScope(){
+  initialScopeCancelled=true;
+  document.removeEventListener('click',claimScope,true);
+  document.removeEventListener('input',claimScope,true);
+}
+function claimScope(event){
+  if(event.target.closest('button,select,input,.station-card'))keepUserScope();
+}
+document.addEventListener('click',claimScope,true);
+document.addEventListener('input',claimScope,true);
 let favorites=new Set();
 try { const saved=JSON.parse(localStorage.getItem('h2-favorites-v1')||'[]');if(Array.isArray(saved)) favorites=new Set(saved.filter(x=>typeof x==='string')); } catch {}
 let toastTimer,searchTimer,refreshTask,focusBeforeDetail;
@@ -325,6 +337,7 @@ function bindRegionView(){
 async function locate({quiet=false}={}){
   const attempt=regionView?.begin();
   const recover=error=>{
+    if(quiet&&initialScopeCancelled)return;
     lastLocationError=error;
     if(!quiet||(!filters.region&&!filters.keyword&&!state.selected))regionView?.restore(attempt);
   };
@@ -333,6 +346,10 @@ async function locate({quiet=false}={}){
   $('location-status').textContent='현재 위치와 위치 권한 확인 중';
   $('locate').disabled=true;$('locate').textContent='위치 확인 중…';
   return new Promise(resolve=>navigator.geolocation.getCurrentPosition(position=>{
+    if(quiet&&initialScopeCancelled){
+      $('locate').disabled=false;$('locate').textContent='◎ 내 위치';
+      $('location-status').textContent='선택한 조회 조건 유지';resolve(false);return;
+    }
     state.origin={lat:position.coords.latitude,lng:position.coords.longitude};
     districts.set('');filters.viewport=true;filters.region='';$('region').value='';filters.sort='distance';$('sort').value='distance';
     state.map?.locate(state.origin);state.map?.setCenter(state.origin,matchMedia('(max-width:1000px)').matches?13:12);render({preserveScroll:false});
@@ -345,7 +362,7 @@ async function initializeLocation(){
   if(navigator.permissions){
     try{const permission=await navigator.permissions.query({name:'geolocation'});$('location-status').textContent=`위치 권한 ${permission.state==='granted'?'허용됨':permission.state==='denied'?'거부됨':'확인 필요'}`;permission.addEventListener?.('change',()=>{$('location-status').textContent=`위치 권한 ${permission.state==='granted'?'허용됨':permission.state==='denied'?'거부됨':'확인 필요'}`;});}catch{}
   }
-  await locate({quiet:true});
+  if(!initialScopeCancelled)await locate({quiet:true});
 }
 async function refresh({initial=false}={}){
   if(refreshTask)return refreshTask;
@@ -523,7 +540,7 @@ publicLists.receive(state.stations);
 try{
   state.map=await createMap({container:$('map'),config,onSelect:id=>selectStation(id),onBackgroundClick:()=>{if(state.selected)closeDetail();},onBoundsChange:(bounds,context)=>{
     if(workspace?.ui.root.dataset.workspace==='saved')return;
-    if(context?.source==='user')return searchVisibleArea(bounds);
+    if(context?.source==='user'){keepUserScope();return searchVisibleArea(bounds);}
     if(state.origin&&filters.viewport&&context?.source==='programmatic'){
       state.bounds=bounds;render({preserveScroll:false});return;
     }
@@ -545,8 +562,12 @@ try{
     if(area&&!shared)searchVisibleArea(area);
     else render(); // Initial rows loaded before the map existed. Publish them immediately.
   }
-  else if(!shared){if(filters.region||filters.keyword)search({move:true});else nation();}
-  if(!shared&&!sharedView)await initializeLocation();
+  else if(!shared){
+    if(filters.region||filters.keyword||districts.value)search({move:true});
+    else if(!initialScopeCancelled)nation();
+    else render();
+  }
+  if(!shared&&!sharedView&&!initialScopeCancelled)await initializeLocation();
 }catch(error){toast('지도 연결을 확인하지 못했습니다. 충전소 목록과 검색은 계속 이용할 수 있습니다.');}
 document.addEventListener('visibilitychange',updateSelected);
 setInterval(()=>{if(document.hidden)return;void updateSelected();render();if(state.selected){const s=state.stations.find(row=>row.id===state.selected);if(s)detail(s);}},60000);
