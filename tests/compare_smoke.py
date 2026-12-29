@@ -216,5 +216,25 @@ with sync_playwright() as playwright:
         assert not errors, errors
         page.close()
         print("PASS", width,flush=True)
+    for width in (1440,390):
+        page=browser.new_page(viewport={'width':width,'height':844},service_workers='block')
+        page.add_init_script('''Object.defineProperty(navigator,'geolocation',{value:{
+            getCurrentPosition:(ok,fail)=>{window.finishInitialLocation=()=>fail({code:1})}
+        }})''')
+        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin) else r.abort())
+        page.goto(origin)
+        page.wait_for_function("typeof window.finishInitialLocation === 'function'")
+        page.locator('.hn-filterrow [data-action=filter]' if width==390 else '.service-bar button:nth-child(3)').click()
+        page.locator('#draft-pressure').select_option('700')
+        page.locator('#submitHydrogen').click()
+        read=lambda:page.locator('.station-card').evaluate_all('(nodes)=>nodes.map(n=>n.dataset.id)')
+        ids=read()
+        assert ids
+        page.evaluate('finishInitialLocation()')
+        page.locator('.hn-segment [data-mode=list]').click()
+        page.wait_for_timeout(980)
+        assert read()==ids
+        page.close()
+        print('PASS delayed location',width,len(ids),flush=True)
     browser.close()
 server.shutdown()
