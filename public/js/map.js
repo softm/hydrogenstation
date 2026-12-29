@@ -1,3 +1,5 @@
+// softm/hannun-map-web 0.4.62 @ e0ef4a35c5f78ffdf63eef01f3cce5b4eb6e7cbc src/marker-ranks.mjs
+import {visibleMarkerRanks} from './marker-ranks-0f26dc532e.mjs';
 // softm/hannun-map-web 0.4.61 @ 545fb80fd24ac54a7698a2135a8e769a04dae7b0 src/marker-picker.mjs
 import {createMarkerPicker} from './marker-picker-d0ece59a72.mjs';
 import {createViewportResearch} from '../vendor/hannun-map/controller.mjs';
@@ -130,7 +132,12 @@ export function selectMarkerModels(stations, bounds, { selectedId, summaries = n
   }
   picked.sort((a, b) => a.index - b.index);
   const originalNumbers = new Map(picked.map(record => [record.id, record.index + 1]));
-  const models = buildMarkerModels(picked.map(record => record.station), { selectedId, summaries }).map(model => ({ ...model, number: originalNumbers.get(model.id) }));
+  // Price order is local to the current viewport; padding and a retained
+  // selection must not use any of the five slots.
+  const priced = picked.filter(({station:s}) => within(box,s) && Number.isFinite(s.pricePerKg) && s.pricePerKg>0);
+  priced.sort((a,b)=>a.station.pricePerKg-b.station.pricePerKg || String(a.station.name).localeCompare(String(b.station.name),'ko-KR'));
+  const ranks = visibleMarkerRanks(priced, row => row.id);
+  const models = buildMarkerModels(picked.map(record => record.station), { selectedId, summaries }).map(model => ({ ...model, topRank: ranks.get(model.id) ?? null, number: originalNumbers.get(model.id) }));
   const omittedCount = Math.max(0, visibleCount - picked.filter(record => within(box, record.station)).length);
   return { models, visibleCount, candidateCount, omittedCount, limited: omittedCount > 0, limit: cap };
 }
