@@ -21,6 +21,8 @@ jobs:
   build:
     if: github.event_name != 'schedule' || vars.PAUSE_H2_COLLECTION != 'true'
     runs-on: ubuntu-latest
+    env:
+      WEB_ONLY: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[web-only]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
@@ -31,18 +33,20 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/cache/restore@v6.1.0
+        if: env.WEB_ONLY != 'true'
         with:
           path: public/data
           key: hydrogenstation-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: hydrogenstation-v1-
       - name: Collect official public H2 information
+        if: env.WEB_ONLY != 'true'
         id: collect
         continue-on-error: true
         env:
           HYDROGEN_SERVICE_KEY: ${{ secrets.HYDROGEN_SERVICE_KEY }}
         run: python3 scripts/collect.py
       - uses: actions/cache/save@v6.1.0
-        if: always()
+        if: always() && env.WEB_ONLY != 'true'
         with:
           path: public/data
           key: hydrogenstation-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -63,6 +67,9 @@ jobs:
           PUBLIC_ADFIT_BOTTOM_UNIT: ${{ vars.PUBLIC_ADFIT_BOTTOM_UNIT }}
           SCHEDULED_COLLECTION_ENABLED: ${{ vars.PAUSE_H2_COLLECTION != 'true' }}
         run: npm run build
+      - name: Preserve published data for a web-only push
+        if: env.WEB_ONLY == 'true'
+        run: node scripts/preserve-published-data.mjs
       - uses: actions/configure-pages@v6.0.0
       - uses: actions/upload-pages-artifact@v5.0.0
         with:
