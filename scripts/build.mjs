@@ -78,4 +78,6 @@ for(const file of await readdir(output)){
 // Only the alternate entry loads the pinned entity views.
 import {fileURLToPath} from 'node:url'
 import {buildEntityRoute} from './entity/route.mjs'
-await buildEntityRoute(fileURLToPath(output),'#086DAD')
+await buildEntityRoute(fileURLToPath(output),'#086DAD','https://softm.github.io/hydrogenstation/')
+const entry=new URL('new/index.html',output)
+await writeFile(entry,(await readFile(entry,'utf8')).replace('href="https://softm.github.io/evchargingstation/"','href="https://ev.softm.net/new/"'))

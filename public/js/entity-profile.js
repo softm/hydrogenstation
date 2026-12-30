@@ -1,9 +1,10 @@
-import {statusOf,priceText,hasPrice,todayHours} from './domain.js'
+import {statusOf,priceText,hasPrice,todayHours,distanceKm} from './domain.js'
 export function connect({mountEntityWorkspace,metric,badge,group,row,action,link},
   {workspace,comparison,$,state,formatTime,directNote,favorites,changeFavorite}){
   function describe(s,full){
     const status=statusOf(s),queue=status.queue==null?null:status.queue+'대'
-    const common={title:s.name,address:s.address,category:'수소 충전소',
+    const km=state.origin?distanceKm(state.origin,s):null,rank=state.priceRanks.get(String(s.id))
+    const common={title:s.name,subtitle:[rank&&'최저가 '+rank+'위',Number.isFinite(km)&&km.toFixed(1)+'km',s.address].filter(Boolean).join(' · '),address:s.address,category:'수소 충전소',
       selected:state.selected===s.id,favorite:favorites.has(s.id),compared:comparison.ids.includes(s.id),
       metrics:[metric('price','가격',hasPrice(s)?priceText(s)+'원/kg':null),metric('queue','대기 차량',queue),
         metric('status','운영 상태',status.fresh?status.label:'확인 필요')],
@@ -26,5 +27,11 @@ export function connect({mountEntityWorkspace,metric,badge,group,row,action,link
   }
   return mountEntityWorkspace({list:$('list'),port:workspace.scroller,dialog:workspace.ui.root.querySelector('.hn-detail'),primary:'.select-station',
     describe,change:(kind,s)=>kind==='favorite'?changeFavorite(s.id):comparison.toggle(s.id,s.name),
-    close:()=>workspace.ui.closeDetail(),more:'운영 공지 · 갱신 이력 · 지도 앱'})
+    close:()=>workspace.ui.closeDetail(),shortcuts:[
+      {label:'주소 복사',selector:'[data-action="copy-address"]',icon:'copy',click:true},
+      {label:'갱신 이력',selector:'details[data-section="timestamps"]',icon:'report'},
+      {label:'요일별 운영시간',selector:'details[data-section="hours"]',icon:'list'},
+      {label:'카카오맵',selector:'a[href^="https://map.kakao.com/"]',icon:'map',click:true},
+      {label:'하잉 원문',selector:'a[href^="https://www.h2nbiz.or.kr/"]',icon:'external',click:true}
+    ],more:'운영 공지 · 갱신 이력 · 지도 앱'})
 }
