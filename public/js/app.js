@@ -396,7 +396,7 @@ async function refresh({initial=false}={}){
       if(state.selected){const selected=state.stations.find(s=>s.id===state.selected);if(selected)detail(selected);else closeDetail();}
       if(data.collection?.outcome==='failure')toast('최근 수집이 실패해 마지막 정상 데이터를 표시합니다. 수집현황을 확인해 주세요.');
     }catch(error){
-      if(!state.stations.length){$('list').innerHTML=`<div class="empty"><h2>데이터를 불러오지 못했어요</h2><p>${e(error.message)}</p><button data-action="retry">다시 시도</button><p><a href="./data-status.html">수집현황 확인 ↗</a></p></div>`;$('list').setAttribute('aria-busy','false');}
+      if(!state.stations.length){$('list').innerHTML=`<div class="empty"><h2>데이터를 불러오지 못했어요</h2><p>${e(error.message)}</p><button data-action="retry">다시 시도</button><p><a href="${entityEntry?'./new/':'./'}data-status.html">수집현황 확인 ↗</a></p></div>`;$('list').setAttribute('aria-busy','false');}
       else toast('최신 파일을 확인하지 못해 이전 데이터를 유지합니다.');
     }finally{$('refresh').disabled=false;$('refresh').textContent='새로고침';refreshTask=null;}
   })();
@@ -516,8 +516,8 @@ workspace=mountWorkspace({
   viewChanged:mode=>{$('list').dataset.density=mode==='compact'?'simple':mode},
   menu:[
     {label:'다시 불러오기',icon:'refresh',run:()=>refresh()},
-    {section:'help',label:'수집 현황',icon:'list',run:()=>location.assign('./data-status.html')},
-    {section:'help',label:'개인정보 처리방침',icon:'report',run:()=>location.assign('./privacy.html')}],
+    {section:'help',label:'수집 현황',icon:'list',run:()=>location.assign(entityEntry?'./new/data-status.html':'./data-status.html')},
+    {section:'help',label:'개인정보 처리방침',icon:'report',run:()=>location.assign(entityEntry?'./new/privacy.html':'./privacy.html')}],
   filters:controlsBox,canvas:document.querySelector('.map-section'),rowSelector:'.station-card',
   footer:document.querySelector('.sidebar-footer'),
   compare:()=>document.querySelector('.station-views [data-open]').click()
