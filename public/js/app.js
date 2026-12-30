@@ -1,3 +1,4 @@
+import {attachFilterShell} from './required-filter-0.4.64.js';
 import {createResultReturn,bindFilterDraft} from './result-return-0.4.63.mjs';
 // Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
 import {createPlaceSearch,mountSearchTools} from './address-b4b280b127/discovery-tools.mjs';
@@ -527,7 +528,7 @@ $('districtSelect').addEventListener('change',event=>{
   districts.set(event.target.value);search({move:Boolean(districts.value)});
 });
 discoveryRail=mountDiscoveryRail(workspace.ui,{
-  openFilters:domain.open,filterCount:()=>Object.values(readDomain()).filter(Boolean).length,
+  openFilters:domain.open,filterCount:()=>Object.entries(readDomain()).filter(([key,value])=>domainDefaults[key]!==value).length,
   applySearch:({query,region,district})=>{
     $('keyword').value=query;
     $('region').value=region;
@@ -538,6 +539,11 @@ discoveryRail=mountDiscoveryRail(workspace.ui,{
   region:$('region'),district:$('districtSelect'),input:$('keyword'),sort:$('sort'),
   total:$('result-count'),reset:()=>nation({reset:true}),submit:()=>$('search-form').requestSubmit(),
   share:()=>openLinkActions(document,{title:'수소한눈 지도',url:viewUrl()})
+});
+attachFilterShell({
+  panel:$('hydrogenFilters'),header:$('hydrogenFilters').querySelector('header'),
+  footer:$('hydrogenFilters').querySelector('footer'),submit:$('submitHydrogen'),
+  triggers:document.querySelectorAll('#more-filters,.hn-filterrow [data-action=filter],.hn-care-shortcuts button:first-child,.hn-bottomnav button[aria-label="필터"]')
 });
 const placeTools=mountSearchTools(document,{
   searchForm:workspace.ui.root.querySelector('.hn-search'),
