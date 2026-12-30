@@ -1,3 +1,8 @@
+// The normal route loads neither the adapter nor its CSS.
+const entityEntry=document.documentElement.dataset.entity;
+const entityUI=entityEntry ? await import(new URL(entityEntry,document.baseURI)) : null;
+const entityProfile=entityUI ? await import('./entity-profile.js') : null;
+let entityView;
 import {attachFilterShell} from './required-filter-0.4.64.js';
 import {createResultReturn,bindFilterDraft} from './result-return-0.4.63.mjs';
 // Address tools @ softm/hannun-map-web b4b280b127b5259b9cc29ee6f512c4936cfd45f7
@@ -132,6 +137,7 @@ function render({preserveScroll=true}={}){
   if(workspace)workspace.scroller.scrollTop=preserveScroll?top:0;
   publicLists?.update(state.rows);
   workspace?.sync(state.rows,state.selected);
+  entityView?.render(state.rows,$('list').querySelectorAll('.station-card'));
   state.map?.setStations(state.rows,{selectedId:state.selected,summaries:summaries()});
   const delayed=state.manifest&&ageSeconds(state.manifest.generatedAt)>(state.manifest.freshnessThresholdSeconds||900);
   $('collected-at').textContent=state.manifest?`${delayed?'갱신 지연 · ':''}수집 ${formatTime(state.manifest.generatedAt)} KST`:'수집 정보 없음';
@@ -184,6 +190,7 @@ async function updateSelected(){
   requests.set(id,request);
   const note=$('direct-status');
   if(note)note.textContent=directNote({id});
+  entityView?.refresh();
   try{
     const data=await lookup(id);
     const index=state.stations.findIndex(row=>row.id===id);
@@ -259,6 +266,7 @@ function detail(s){
   if(focusAction)content.querySelector(`[data-action="${focusAction}"]`)?.focus({preventScroll:true});
   scroller.scrollTop=scrollTop;
   $('detail-content').append(detailAdHost);detailAd.update(true);
+  entityView?.show(s);
 }
 // A change of selection must not rebuild every card, reset the scroll anchor or reload ads.
 function paintSelection(){
@@ -514,6 +522,11 @@ workspace=mountWorkspace({
   footer:document.querySelector('.sidebar-footer'),
   compare:()=>document.querySelector('.station-views [data-open]').click()
 });
+if(entityUI){
+  entityView=entityProfile.connect(entityUI,{workspace,comparison,$,state,formatTime,directNote,favorites,changeFavorite:id=>{toggleCollectionId(favorites,id);saveFavorites();render()}});
+  $('list').addEventListener('entitycollection',entityView.refresh);
+}
+
 // Once the reader moves on, periodic updates must not pull them back.
 const releaseReading=()=>{if(reading.retained)reading.reset()};
 for(const type of ['wheel','touchmove','pointerdown','focusin']){

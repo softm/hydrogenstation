@@ -74,3 +74,8 @@ for(const file of await readdir(output)){
   const body = await io.readFile(worker,'utf8');
   await io.writeFile(worker,body.replace('auto057', 'auto057-'+digest.digest('hex').slice(0,16)));
 }
+
+// Only the alternate entry loads the pinned entity views.
+import {fileURLToPath} from 'node:url'
+import {buildEntityRoute} from './entity/route.mjs'
+await buildEntityRoute(fileURLToPath(output),'#086DAD')
